@@ -14,7 +14,9 @@ Telegram-бот @MyWeatherOpenMeteobot на Python 3 + aiogram 3. Погода �
 «прогноз изменился», скачок давления, магнитная буря…), тенденция давления и Kp в сводке, качество воздуха и пыльца,
 таблица на 3 дня, выходные, радар осадков (RainViewer + OSM), сравнение моделей ECMWF/ICON/GFS,
 итоги недели (точность прогноза), сравнение мест, климатическая норма 1991–2020, `/ping`,
-`/settings` (модель прогноза, источник воздуха, поля краткой сводки, язык), языки ru/uk/en.
+`/settings` (модель прогноза, источник воздуха, поля краткой сводки, язык), языки ru/uk/en
+(язык новому пользователю — из `language_code` Telegram, `Prefs.guess_lang`; выбор языка — после `/start`,
+`/language`, `/settings`; при смене языка `relocalize_places` переводит названия мест из геокодера).
 
 ## Структура
 - `bot.py` — только запуск: диспетчер, роутеры, фоновые задачи (рассылки, предупреждения, heartbeat).
@@ -33,7 +35,7 @@ Telegram-бот @MyWeatherOpenMeteobot на Python 3 + aiogram 3. Погода �
 - `i18n.py` + `translations.py` — переводы (см. правило ниже).
 - `tools/` — живые проверки: `check_sources.py` (все модели), `check_languages.py`, `i18n_keys.py --missing en`.
 - `deploy/` — `deploy.sh`, `backup.sh`, `watchdog.sh`, `install-server.sh`, `install-watchdog.sh`, systemd-юнит.
-- `tests/` — ~230 тестов pytest, включая `test_flows.py` (настоящий диспетчер с фейковой сессией Telegram).
+- `tests/` — ~1400 тестов pytest (с параметризацией), включая `test_flows.py` (настоящий диспетчер с фейковой сессией Telegram).
 - Windows: `start_bot.bat` / `stop_bot.bat` / `backup_pull.bat` (скачать свежий бэкап с сервера).
 
 Данные пользователей (JSON в `DATA_DIR`, на сервере `/opt/weather-bot/data`, в git не попадают):
@@ -116,7 +118,7 @@ MVP → выбор одноимённых городов → «Мои места
 /table (#5) → поля краткой сводки, Nominatim (#6) → /radar, /models, /review (#7) → сторож сервера (#8) →
 heartbeat (#9) → повтор рассылок (#10) → OpenWeatherMap (#11) → «Среднее» (#12) → языки ru/uk/en (#13) →
 английский README (#14) → CLAUDE.md (#15) → зимние предупреждения, «прогноз изменился»,
-бэкап в Telegram (#16) → давление, магнитные бури, FSM в файле (#17). Аватар бота нарисован (`/mnt/project-files/bot-icon/`), установлен через BotFather.
+бэкап в Telegram (#16) → давление, магнитные бури, FSM в файле (#17) → полная украинская локализация и выбор языка (#18). Аватар бота нарисован (`/mnt/project-files/bot-icon/`), установлен через BotFather.
 
 ## Что осталось / идеи
 Отложено (смысл появится только при многих пользователях): inline-режим, работа в группах, SQLite вместо

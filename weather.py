@@ -89,6 +89,25 @@ class WeatherClient:
             logging.exception("nominatim error")
             return [], False
 
+    async def localized_name(self, place: Place) -> str | None:
+        """Название места из геокодера на текущем языке («Бахмач, Черниговская область, Украина» →
+        «Бахмач, Чернігівська область, Україна»). Только для названий из геокодера (с запятой) и
+        только если нашлось то же место (ближе 5 км); своё имя («Дача») и точки не трогаем → None."""
+        from air import distance_km
+        from geo import _label
+
+        first = place.name.split(",")[0].strip()
+        if "," not in place.name or not first or any(ch.isdigit() for ch in first):
+            return None
+        data = await self._get(GEO_URL, {"name": first, "count": 10, "language": geo_lang(), "format": "json"})
+        near = [(distance_km(place.lat, place.lon, float(c["latitude"]), float(c["longitude"])), c)
+                for c in data.get("results") or [] if "latitude" in c and "longitude" in c]
+        near = [x for x in near if x[0] <= 5]
+        if not near:
+            return None
+        name = _label(min(near, key=lambda x: x[0])[1], with_admin2=place.name.count(",") >= 3)
+        return name if name and name != place.name else None
+
     _osm_lock = asyncio.Lock()
     _osm_last = 0.0
 

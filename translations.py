@@ -609,6 +609,8 @@ T.update({
     "Выбрано: {v}": ("Обрано: {v}", "Selected: {v}"),
     "✅ Язык: {name}. Кнопки внизу — тоже на нём.": ("✅ Мова: {name}. Кнопки внизу — теж нею.",
                                                     "✅ Language: {name}. The buttons below have switched too."),
+    "📍 Названия мест теперь тоже на этом языке: {n}": ("📍 Назви місць тепер теж цією мовою: {n}",
+                                                    "📍 Place names are now in this language too: {n}"),
 
     # ---------- Предупреждения (handlers/settings.py) ----------
     "⚠️ Предупреждения для «{name}»: включено {on} из {total}.\n"
@@ -968,7 +970,7 @@ T[(
     "• /subs — ваши рассылки, /unsubscribe <i>номер</i> или <i>all</i> — отключить\n"
     "• 🔔 Подписаться — кнопка под прогнозом\n"
     "\n"
-    "{alerts} или /alerts — бот сам напишет, если ожидается заморозок, гроза, порывы ветра от 15 м/с, жара, сильный мороз, резкий перепад температуры или осадки через 1–2 часа (ночью с 23 до 7 молчит). До {alert_limit} мест, каждое предупреждение включается отдельно\n"
+    "{alerts} или /alerts — бот сам напишет, если ожидается заморозок, гроза, порывы ветра от 15 м/с, жара, сильный мороз, гололёд, сильный снег, туман, резкий перепад температуры, скачок давления, магнитная буря, осадки через 1–2 часа или если прогноз на сегодня сильно изменился (ночью с 23 до 7 молчит). До {alert_limit} мест, каждое предупреждение включается отдельно\n"
     "\n"
     "Ещё:\n"
     "• /air [город] или 🌫 Воздух под прогнозом — качество воздуха (индекс EAQI, PM2.5, PM10) и пыльца\n"
@@ -982,7 +984,7 @@ T[(
     "\n"
     "Кроме городов можно искать горы, станции, озёра и достопримечательности: «Говерла», «озеро Свитязь»\n"
     "\n"
-    "{settings} или /settings — язык (русский, українська, English), модель прогноза (Авто, ECMWF, ICON, GFS), источник качества воздуха (Open-Meteo, станции WAQI или выключено), что показывать в краткой сводке рассылок и итоги недели\n"
+    "🌐 /language — язык: русский, українська, English\n\n{settings} или /settings — язык, модель прогноза (Авто, ECMWF, ICON, GFS), источник качества воздуха (Open-Meteo, станции WAQI или выключено), что показывать в краткой сводке рассылок и итоги недели\n"
     "\n"
     "{ping} или /ping — проверить связь: сервер бота, Telegram, Open-Meteo, рассылки"
 )] = (
@@ -1021,7 +1023,7 @@ T[(
         "• /subs — ваші розсилки, /unsubscribe <i>номер</i> або <i>all</i> — вимкнути\n"
         "• 🔔 Підписатися — кнопка під прогнозом\n"
         "\n"
-        "{alerts} або /alerts — бот сам напише, якщо очікується заморозок, гроза, пориви вітру від 15 м/с, спека, сильний мороз, різкий перепад температури або опади за 1–2 години (вночі з 23 до 7 мовчить). До {alert_limit} місць, кожне попередження вмикається окремо\n"
+        "{alerts} або /alerts — бот сам напише, якщо очікується заморозок, гроза, пориви вітру від 15 м/с, спека, сильний мороз, ожеледиця, сильний сніг, туман, різкий перепад температури, стрибок тиску, магнітна буря, опади за 1–2 години або якщо прогноз на сьогодні сильно змінився (вночі з 23 до 7 мовчить). До {alert_limit} місць, кожне попередження вмикається окремо\n"
         "\n"
         "Ще:\n"
         "• /air [місто] або 🌫 Повітря під прогнозом — якість повітря (індекс EAQI, PM2.5, PM10) і пилок\n"
@@ -1035,7 +1037,7 @@ T[(
         "\n"
         "Крім міст можна шукати гори, станції, озера й пам'ятки: «Говерла», «озеро Світязь»\n"
         "\n"
-        "{settings} або /settings — мова (русский, українська, English), модель прогнозу (Авто, ECMWF, ICON, GFS), джерело якості повітря (Open-Meteo, станції WAQI або вимкнено), що показувати в короткому зведенні розсилок і підсумки тижня\n"
+        "🌐 /language — мова: русский, українська, English\n\n{settings} або /settings — мова, модель прогнозу (Авто, ECMWF, ICON, GFS), джерело якості повітря (Open-Meteo, станції WAQI або вимкнено), що показувати в короткому зведенні розсилок і підсумки тижня\n"
         "\n"
         "{ping} або /ping — перевірити зв'язок: сервер бота, Telegram, Open-Meteo, розсилки"
     ),
@@ -1074,7 +1076,7 @@ T[(
         "• /subs — your schedules, /unsubscribe <i>number</i> or <i>all</i> — turn off\n"
         "• 🔔 Subscribe — a button under a forecast\n"
         "\n"
-        "{alerts} or /alerts — the bot messages you about expected frost, thunderstorms, wind gusts from 15 m/s, heat, severe cold, a sharp temperature swing or precipitation in 1–2 hours (quiet at night from 23 to 7). Up to {alert_limit} places, each alert type is switched separately\n"
+        "{alerts} or /alerts — the bot messages you about expected frost, thunderstorms, wind gusts from 15 m/s, heat, severe cold, black ice, heavy snow, fog, a sharp temperature swing, a pressure jump, a magnetic storm, precipitation in 1–2 hours or a big change in today's forecast (quiet at night from 23 to 7). Up to {alert_limit} places, each alert type is switched separately\n"
         "\n"
         "More:\n"
         "• /air [city] or 🌫 Air under a forecast — air quality (EAQI index, PM2.5, PM10) and pollen\n"
@@ -1088,7 +1090,7 @@ T[(
         "\n"
         "Besides cities you can search for mountains, stations, lakes and landmarks: “Hoverla”, “Svitiaz lake”\n"
         "\n"
-        "{settings} or /settings — language (русский, українська, English), forecast model (Auto, ECMWF, ICON, GFS), air quality source (Open-Meteo, WAQI stations or off), what to show in short scheduled summaries, and the week in review\n"
+        "🌐 /language — language: русский, українська, English\n\n{settings} or /settings — language, forecast model (Auto, ECMWF, ICON, GFS), air quality source (Open-Meteo, WAQI stations or off), what to show in short scheduled summaries, and the week in review\n"
         "\n"
         "{ping} or /ping — check the connection: bot server, Telegram, Open-Meteo, schedules"
     ),

@@ -13,6 +13,7 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.types import BotCommand
 
 import core
+import i18n
 import databackup
 import fsmstore
 import health
@@ -45,6 +46,9 @@ async def main():
     try:
         await bot.set_my_commands(core.bot_commands())  # по-русски; другой язык из /settings ставит свои
         # подписи для своего чата (handlers.settings.on_language_changed) — их Telegram помнит сам
+        for code in ("uk", "en"):  # а до выбора — по языку интерфейса Telegram
+            with i18n.use(code):
+                await bot.set_my_commands(core.bot_commands(), language_code=code)
     except Exception:
         logging.exception("set_my_commands error")
     async with aiohttp.ClientSession() as session:
