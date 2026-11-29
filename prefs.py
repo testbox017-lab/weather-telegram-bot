@@ -73,6 +73,13 @@ class Prefs:
         self._save()
         return True
 
+    def guess_lang(self, user_id: int, telegram_code: str | None) -> bool:
+        """Язык ещё не выбран — взять язык интерфейса Telegram (uk, en, ru; «uk-UA» тоже). True — если задали."""
+        code = (telegram_code or "").split("-")[0].lower()
+        if code not in LANGS or "lang" in self._data.get(str(user_id), {}):
+            return False
+        return self.set(user_id, "lang", code)
+
     def toggle_short(self, user_id: int, field: str) -> bool:
         """Включить или выключить поле краткой сводки. Последнее поле выключить нельзя → False."""
         from weather import SHORT_FIELDS

@@ -146,6 +146,50 @@ async def on_language_changed(m: Message, user_id: int):
         await m.bot.set_my_commands(core.bot_commands(), scope=BotCommandScopeChat(chat_id=m.chat.id))
     except Exception:
         logging.exception("set_my_commands for chat error")
+    try:
+        n = await relocalize_places(user_id)
+    except Exception:
+        logging.exception("relocalize places error")
+        n = 0
+    if n:
+        await m.answer(_("📍 Названия мест теперь тоже на этом языке: {n}", n=n))
+
+
+async def relocalize_places(user_id: int, pause: float = 0.3) -> int:
+    """Названия из геокодера в «Моих местах», последнем месте, рассылках и предупреждениях — на новом языке.
+    Свои названия («Дача») и точки по координатам остаются. Возвращает, сколько мест переименовано."""
+    uid = str(user_id)
+    records = [(core.saved, r) for r in core.saved._data.get(uid, [])]
+    records += [(core.subs, r) for r in core.subs._data.get(uid, []) if "lat" in r and "lon" in r]
+    records += [(core.alerts, r) for r in core.alerts._data.get(uid, []) if "lat" in r and "lon" in r]
+    if uid in core.last_places._data:
+        records.append((core.last_places, core.last_places._data[uid]))
+    found: dict[tuple, str | None] = {}
+    changed: set = set()
+    renamed: set[tuple] = set()
+    for store, r in records:
+        if not r.get("name"):
+            continue
+        key = (r["name"], round(float(r["lat"]), 3), round(float(r["lon"]), 3))
+        if key not in found:
+            try:
+                found[key] = await core.client.localized_name(Place(r["name"], float(r["lat"]), float(r["lon"])))
+            except Exception:
+                logging.warning("не удалось перевести название места %s", r["name"])
+                found[key] = None
+            if pause:
+                await asyncio.sleep(pause)
+        if found[key]:
+            r["name"] = found[key]
+            changed.add(store)
+            renamed.add(key[1:])
+    for store in changed:
+        save = getattr(store, "_save_safe", None) or getattr(store, "_save", None) or store.save
+        try:
+            save()
+        except Exception:
+            logging.exception("не удалось сохранить переименованные места")
+    return len(renamed)
 
 
 # ---------- Предупреждения ----------

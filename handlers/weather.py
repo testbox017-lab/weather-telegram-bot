@@ -9,9 +9,10 @@ from html import escape
 from aiogram import F, Router
 from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import BotCommandScopeChat, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 import core
+from handlers import settings as settings_handlers
 from air import format_air, format_waqi
 from core import (BTN_HELP, BTN_NOW, BTN_WEEK, back_markup, choices, drop_prompt, for_city, help_text, keyboard, menu,
                   place_name, refresh_weather, reply_for_last, reply_for_place, with_place)
@@ -28,6 +29,12 @@ router = Router(name="weather")
 async def start(m: Message):
     await m.answer(_("Привет, {name}! 👋", name=escape(m.from_user.first_name or "")) + "\n\n" + help_text(),
                    reply_markup=keyboard())
+    text, markup = settings_handlers.language_view(m.from_user.id)  # выбор языка — сразу, на всех трёх языках
+    await m.answer(text, reply_markup=markup)
+    try:  # подписи команд в меню «/» — на языке пользователя
+        await m.bot.set_my_commands(core.bot_commands(), scope=BotCommandScopeChat(chat_id=m.chat.id))
+    except Exception:
+        logging.exception("set_my_commands for chat error")
 
 
 @router.message(Command("help"))

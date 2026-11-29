@@ -67,6 +67,9 @@ class FakeClient:
     async def timezone(self, place):
         return "Europe/Kyiv"
 
+    async def localized_name(self, place):
+        return "Бахмач, Чернігівська область, Україна" if place.name == BAKHMACH.name else None
+
 
 @pytest.fixture
 def tg(monkeypatch, tmp_path):
@@ -84,8 +87,8 @@ def tg(monkeypatch, tmp_path):
     dp.fsm.storage = MemoryStorage()  # каждый тест — с чистым состоянием
     n = iter(range(1, 10_000))
 
-    async def send(text=None, location=None):
-        msg = Message(message_id=next(n), date=datetime.now(timezone.utc), chat=CHAT, from_user=USER, text=text,
+    async def send(text=None, location=None, user=None):
+        msg = Message(message_id=next(n), date=datetime.now(timezone.utc), chat=CHAT, from_user=user or USER, text=text,
                       location=Location(latitude=location[0], longitude=location[1]) if location else None)
         await dp.feed_update(tg_bot, Update(update_id=next(n), message=msg))
 
@@ -401,3 +404,31 @@ async def test_language_input_words(tg, recorded):
     await tg.press(build_cal_cb("i", 51.18, 32.83))
     await tg.send("tomorrow")
     assert recorded[-1][0] == "day" and recorded[-1][2] == date.today() + timedelta(days=1)
+
+
+@pytest.mark.asyncio
+async def test_start_offers_language_and_guesses_from_telegram(tg, recorded):
+    """Новый пользователь с украинским Telegram сразу получает украинский; /start показывает выбор языка."""
+    from aiogram.methods import SendMessage, SetMyCommands
+
+    await tg.send("/start", user=User(id=UID, is_bot=False, first_name="Дмитро", language_code="uk-UA"))
+    assert core.prefs.get(UID)["lang"] == "uk"
+    sent = [c for c in tg.session.calls if isinstance(c, SendMessage)]
+    assert sent[-2].text.startswith("Привіт, Дмитро!")
+    assert sent[-1].text.startswith("🌐")
+    codes = [b[0].callback_data for b in sent[-1].reply_markup.inline_keyboard]
+    assert codes == ["cfg:lang:ru", "cfg:lang:uk", "cfg:lang:en"]
+    assert sent[-1].reply_markup.inline_keyboard[1][0].text.startswith("✅")
+    cmds = [c for c in tg.session.calls if isinstance(c, SetMyCommands)][-1]
+    assert cmds.scope.chat_id == UID and "Погода зараз" in cmds.commands[1].description
+    await tg.press("cfg:lang:ru")  # выбор вручную важнее языка Telegram
+    assert core.prefs.get(UID)["lang"] == "ru"
+
+
+@pytest.mark.asyncio
+async def test_language_switch_renames_places(tg, recorded):
+    core.saved.add(UID, BAKHMACH)
+    core.saved.add(UID, Place("Дача", 50.0, 30.0))
+    await tg.press("cfg:lang:uk")
+    assert [p.name for p in core.saved.list(UID)] == ["Бахмач, Чернігівська область, Україна", "Дача"]
+    assert tg.session.texts()[-2] == "📍 Назви місць тепер теж цією мовою: 1"
