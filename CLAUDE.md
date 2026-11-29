@@ -65,9 +65,13 @@ Enter отправляет только «/cmd» (автодополнение �
 Тестовые места/рассылки после проверки удаляй.
 
 ## Деплой (важно)
-- Сервер: Hetzner VPS, Ubuntu 26.04, 2 vCPU / 3.7 ГБ RAM / 19 ГБ диск, TZ сервера UTC. Docker compose в
-  `/opt/weather-bot` (это git-checkout `main`), контейнер на Python 3.14, `restart: unless-stopped`,
-  `.env` доступен только root. Доступ: `ssh root@<сервер>` ключом `~/.ssh/id_ed25519` с ПК Дмитрия.
+- Сервер (с ~23.11.2026): VPS `57.129.160.122` (hostname `vps-e1465a4c`), 7.7 ГБ RAM / 72 ГБ диск, TZ UTC.
+  Docker compose в `/opt/weather-bot` (это git-checkout `main`), контейнер на Python 3.14,
+  `restart: unless-stopped`, `.env` доступен только root. Доступ с ПК Дмитрия: `ssh ubuntu@57.129.160.122`
+  ключом `~/.ssh/id_ed25519` (вход root этим ключом закрыт), дальше `sudo` для docker и `/opt`, `/var`.
+  Git под ubuntu ругается на «dubious ownership» — это нормально. GitHub-секрет `DEPLOY_HOST` указывает сюда.
+- Старый сервер `2.29.199.153` (Hetzner) бота больше не держит — **туда не деплой** (будет `TelegramConflictError`);
+  там остались чужие для репо `/opt/hetzner-bot` и `monitor_bot`.
 - **Автодеплой: каждый push в `main`, прошедший CI, сразу выкатывается на сервер** (GitHub Actions,
   ограниченный ключ с `command=/usr/local/bin/weather-bot-deploy`). **Push в main = релиз — всегда спрашивай
   Дмитрия перед push/merge.** Обычный путь: ветка → PR → его «да» → merge → CI + deploy зелёные.
@@ -77,8 +81,8 @@ Enter отправляет только «/cmd» (автодополнение �
   метка `backup_sent.json`), `/backup` — сейчас.
 - Сторож `weather-bot-watchdog` (cron */5, вне контейнера): контейнер/рестарты, ERROR в логах, бэкап >26 ч,
   диск >80 %, сбои Open-Meteo, перезагрузка. Пишет в `ADMIN_CHAT_ID` или единственному пользователю.
-- Отдельно на сервере есть **чужой для репо** `monitor_bot` (`/opt/monitor_bot`, systemd `monitor-bot.service`)
-  — он шлёт «🌐 Сетевые ошибки» / «⚠ Ошибки в логах». Решено оставить как есть.
+- На старом сервере есть **чужой для репо** `monitor_bot` (`/opt/monitor_bot`, systemd `monitor-bot.service`)
+  — он слал «🌐 Сетевые ошибки» / «⚠ Ошибки в логах». Решено оставить как есть.
 - `unattended-upgrades` с авто-перезагрузкой в 02:00 UTC; бот поднимается сам.
 - Любые изменения на сервере (`.env`, cron, ssh) — только с явного согласия Дмитрия.
 
