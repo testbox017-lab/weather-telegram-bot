@@ -72,7 +72,8 @@ async def test_relocalize_places(tmp_path, monkeypatch):
     saved.add(1, Place("Дача", 50.0, 30.0))
     saved.add(1, Place("Сломано, X", 49.0, 31.0))
     saved.add(2, Place(RU, 51.18, 32.83))  # чужие места не трогаем
-    last.set(1, Place(RU, 51.18, 32.83))
+    last.set(1, Place("Дача", 50.0, 30.0))
+    last.set(1, Place(RU, 51.18, 32.83))  # недавние места (кнопки под старыми прогнозами) — тоже
     subs._data["1"] = [{"id": 1, "name": RU, "lat": 51.18, "lon": 32.83, "sched": {}, "next": ""}]
     alerts._data["1"] = [{"id": 1, "name": RU, "lat": 51.18, "lon": 32.83, "kinds": []}]
     assert await settings_router.relocalize_places(1, pause=0) == 1
@@ -82,5 +83,6 @@ async def test_relocalize_places(tmp_path, monkeypatch):
     assert last.get(1).name == UK and subs._data["1"][0]["name"] == UK and alerts._data["1"][0]["name"] == UK
     assert [p.name for p in Favorites(tmp_path / "s.json").list(1)][0] == UK  # сохранено в файл
     assert LastPlaces(tmp_path / "l.json").get(1).name == UK
+    assert [r["name"] for r in LastPlaces(tmp_path / "l.json")._data["1"]["recent"]] == [UK, "Дача"]
     assert Subscriptions(tmp_path / "subs.json")._data["1"][0]["name"] == UK
     assert await settings_router.relocalize_places(1, pause=0) == 0  # уже переведено

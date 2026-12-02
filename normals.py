@@ -45,7 +45,7 @@ def compute(daily: dict) -> dict[str, list]:
             rows += by_day.get(day_key(d + timedelta(days=k)), [])
         if not rows:
             continue
-        wet = [p for _, _, p in rows if p is not None]
+        wet = [r[2] for r in rows if r[2] is not None]
         out[day_key(d)] = [round(sum(r[0] for r in rows) / len(rows), 1),
                            round(sum(r[1] for r in rows) / len(rows), 1),
                            round(100 * sum(p >= WET_MM for p in wet) / len(wet)) if wet else None]
@@ -68,7 +68,9 @@ def norm_text(norm: dict | None, day: date, tmax: float | None = None, tmin: flo
         text += _(", осадки в {p}% лет", p=wet)
     if tmax is not None and tmin is not None:
         diff = round((tmax + tmin) / 2 - (hi + lo) / 2)
-        today = day == date.today()
+        from dates import today as local_today
+
+        today = day == local_today()
         if diff >= 2:
             text += (_(" — сегодня на {n}° теплее нормы", n=diff) if today
                      else _(" — в этот день на {n}° теплее нормы", n=diff))

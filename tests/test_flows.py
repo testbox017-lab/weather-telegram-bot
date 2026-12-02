@@ -18,7 +18,7 @@ from aiogram.types import CallbackQuery, Chat, Location, Message, Update, User  
 import bot as entry  # noqa: E402
 import core  # noqa: E402
 from core import BTN_NOW, Input  # noqa: E402
-from dates import build_cal_cb  # noqa: E402
+from dates import build_cal_cb, today as local_today  # noqa: E402
 from handlers import dates as dates_router, subs as subs_router, weather as weather_router  # noqa: E402
 from weather import Place  # noqa: E402
 
@@ -189,7 +189,7 @@ async def test_date_input(tg, recorded):
     await tg.send("21.11")
     kind, place, day = recorded[-1]
     assert kind == "day" and (place.lat, place.lon) == (51.18, 32.83)
-    assert (day.day, day.month) == (21, 11) and day >= date.today().replace(day=1, month=1)
+    assert (day.day, day.month) == (21, 11) and day >= local_today().replace(day=1, month=1)
     assert await tg.state() is None
 
 
@@ -238,6 +238,20 @@ async def test_delete_place_asks_confirmation(tg):
     ask = [c for c in tg.session.calls if isinstance(c, EditMessageText)][-1]
     assert "Удалить «Бахмач" in ask.text and core.saved.list(UID)
     await tg.press("pl:rm:0")
+    assert not core.saved.list(UID)
+
+
+@pytest.mark.asyncio
+async def test_delete_confirm_removes_shown_place_even_if_list_changed(tg):
+    """«Да, удалить» удаляет то место, о котором спрашивали, даже если номера сдвинулись."""
+    core.saved.add(UID, Place("Дача", 50.0, 30.0))
+    core.saved.add(UID, BAKHMACH)
+    await tg.press("pl:ask:1")
+    ask = [c for c in tg.session.calls if isinstance(c, EditMessageText)][-1]
+    yes = ask.reply_markup.inline_keyboard[0][0].callback_data
+    assert yes == "pl:rm:51.180:32.830"
+    core.saved.remove(UID, 0)  # тем временем «Дачу» удалили — Бахмач стал первым
+    await tg.press(yes)
     assert not core.saved.list(UID)
 
 
@@ -403,7 +417,7 @@ async def test_language_input_words(tg, recorded):
     await tg.press("cfg:lang:en")
     await tg.press(build_cal_cb("i", 51.18, 32.83))
     await tg.send("tomorrow")
-    assert recorded[-1][0] == "day" and recorded[-1][2] == date.today() + timedelta(days=1)
+    assert recorded[-1][0] == "day" and recorded[-1][2] == local_today() + timedelta(days=1)
 
 
 @pytest.mark.asyncio

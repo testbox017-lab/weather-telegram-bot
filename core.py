@@ -272,8 +272,22 @@ def fmt_place(p: Place) -> str:
 
 
 def place_name(user_id: int, lat: float, lon: float) -> str:
+    """Название места для кнопки с координатами: «Мои места», недавние места, рассылки, предупреждения."""
     i = saved.find(user_id, lat, lon)
-    return saved.list(user_id)[i].name if i is not None else last_places.name_for(user_id, lat, lon)
+    if i is not None:
+        return saved.list(user_id)[i].name
+    name = last_places.known_name(user_id, lat, lon)
+    if name:
+        return name
+    for store in (subs, alerts):
+        for r in store._data.get(str(user_id), []):
+            try:
+                if r.get("name") and (round(float(r["lat"]), 3), round(float(r["lon"]), 3)) == (round(lat, 3),
+                                                                                                round(lon, 3)):
+                    return r["name"]
+            except (KeyError, TypeError, ValueError):
+                continue
+    return last_places.name_for(user_id, lat, lon)
 
 
 
@@ -389,7 +403,7 @@ async def build_weather(place: Place, days: int, header: str = "", data: dict | 
         data = await client.fetch(place, days)
     if days == 1 and "geomag" not in data:
         await add_geomag(data)
-    text = header + format_forecast(place.name, data, days)
+    text = header + format_forecast(escape(place.name), data, days)
     model = prefs.current()["model"]
     if data.get("source") == "mean":
         text += f"\n<i>{ensemble.note(data)}</i>"

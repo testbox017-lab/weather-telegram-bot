@@ -1,8 +1,16 @@
 """Выбор даты: разбор ввода, выбор источника данных, callback-данные календаря."""
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from i18n import N_
+
+LOCAL_TZ = ZoneInfo("Europe/Kyiv")  # «сегодня» и «завтра» — по времени владельца, а не сервера (там UTC)
+
+
+def today() -> date:
+    return datetime.now(LOCAL_TZ).date()
+
 
 MIN_DATE = date(1940, 1, 1)
 FORECAST_AHEAD = 15   # прогноз: сегодня + 15 дней (всего 16)

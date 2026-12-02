@@ -39,21 +39,40 @@ class LastPlaces:
         return Place(v["name"], float(v["lat"]), float(v["lon"])) if v else None
 
     def set(self, user_id: int, place: Place) -> None:
+        old = self._data.get(str(user_id)) or {}
         new = {"name": place.name, "lat": place.lat, "lon": place.lon}
-        if self._data.get(str(user_id)) == new:
+        recent = [new] + [r for r in old.get("recent") or [] if isinstance(r, dict) and not _same(r, new)]
+        recent = recent[:RECENT]
+        if {k: old.get(k) for k in new} == new and old.get("recent") == recent:
             return
-        self._data[str(user_id)] = new
+        self._data[str(user_id)] = {**new, "recent": recent}
         try:
             self.save()
         except Exception:
             logging.exception("не удалось сохранить %s", self.path)
 
+    def known_name(self, user_id: int, lat: float, lon: float) -> str | None:
+        """Имя места по координатам из кнопки: последнее место или одно из недавних, иначе None."""
+        v = self._data.get(str(user_id)) or {}
+        for r in [v] + list(v.get("recent") or []):
+            if isinstance(r, dict) and r.get("name") and _same(r, {"lat": lat, "lon": lon}):
+                return r["name"]
+        return None
+
     def name_for(self, user_id: int, lat: float, lon: float) -> str:
-        """Имя места по координатам из кнопки, если это последнее место пользователя."""
-        p = self.get(user_id)
-        if p and round(p.lat, 3) == round(lat, 3) and round(p.lon, 3) == round(lon, 3):
-            return p.name
-        return _(DEFAULT_NAME)
+        """Имя места по координатам из кнопки, если пользователь недавно смотрел это место."""
+        return self.known_name(user_id, lat, lon) or _(DEFAULT_NAME)
+
+
+RECENT = 30  # столько недавних мест помним, чтобы кнопки под старыми прогнозами знали название
+
+
+def _same(a: dict, b: dict) -> bool:
+    try:
+        return (round(float(a["lat"]), 3), round(float(a["lon"]), 3)) == (round(float(b["lat"]), 3),
+                                                                          round(float(b["lon"]), 3))
+    except (KeyError, TypeError, ValueError):
+        return False
 
 
 def build_cb(days: int, lat: float, lon: float) -> str:

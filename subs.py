@@ -325,7 +325,12 @@ class Subscriptions:
         for s in self._data.get(str(user_id), []):
             if s["id"] == sub_id:
                 sched = {"hours": 0} if morning else s["sched"]
-                s["next"] = next_run(sched, now, s.get("tz", "UTC")).isoformat()
+                base = now
+                if not morning and "hours" in sched:  # от назначенного времени, а не от момента отправки:
+                    planned = datetime.fromisoformat(s["next"])  # иначе каждая отправка сдвигает следующую
+                    if planned + timedelta(hours=int(sched["hours"])) > now:
+                        base = planned
+                s["next"] = next_run(sched, base, s.get("tz", "UTC")).isoformat()
                 self._save()
 
     def retry_at(self, user_id: int, sub_id: int, when: datetime) -> None:

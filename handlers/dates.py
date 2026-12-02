@@ -15,7 +15,7 @@ from charts import hourly_chart, wind_humidity_chart
 from core import (BTN_DATE, INPUT_TEXT, KEEP_INPUT, NO_PLACE, Input, drop_prompt, keyboard, last_places, menu,
                   send_prompt, norm_line, place_data, place_from, place_name, send_album, with_place)
 from dates import (build_cal_cb, build_date_cb, calendar_days, date_source, parse_cal_cb, parse_date,
-                   parse_date_cb, source_error, split_date_args)
+                   parse_date_cb, source_error, split_date_args, today as local_today)
 from places import build_cb
 from i18n import _, wd
 from weather import Place, format_day
@@ -34,7 +34,7 @@ def day_markup(day: date, place: Place) -> InlineKeyboardMarkup:
 
 
 def calendar_markup(page: str, place: Place) -> InlineKeyboardMarkup:
-    today = date.today()
+    today = local_today()
     buttons = [InlineKeyboardButton(text=_("Сегодня") if d == today else f"{wd(d.weekday())} {d:%d.%m}",
                                     callback_data=build_date_cb(d, place.lat, place.lon))
                for d in calendar_days(page, today)]
@@ -55,7 +55,7 @@ def render_day_charts(name: str, data: dict, day: date) -> list[bytes]:
 
 async def send_day(m: Message, place: Place, day: date, user_id: int):
     """Погода за выбранную дату: прогноз (до +15 дней) или архив (раньше недели назад)."""
-    src = date_source(day, date.today())
+    src = date_source(day, local_today())
     if source_error(src):
         await m.answer(_(source_error(src)), reply_markup=calendar_markup("f", place))
         return
@@ -67,7 +67,7 @@ async def send_day(m: Message, place: Place, day: date, user_id: int):
         await m.answer(_("Не удалось получить погоду за эту дату, попробуйте чуть позже 🙏"))
         return
     last_places.set(user_id, place)
-    text = format_day(place.name, data, day, archive)
+    text = format_day(escape(place.name), data, day, archive)
     line = await norm_line(place, day, data.get("daily") or {})
     if line:
         text += "\n" + line
@@ -101,7 +101,7 @@ async def date_cmd(m: Message, command: CommandObject):
     if not (command.args or "").strip():
         await show_calendar(m, last_places.get(uid))
         return
-    day, query = split_date_args(command.args, date.today())
+    day, query = split_date_args(command.args, local_today())
     if not day:
         await m.answer(_("Не понял дату. Примеры: <code>/date 21.11</code>, <code>/date 21.11.2026 Казань</code>, "
                          "<code>/date завтра</code>, <code>/date вчера 51.18, 32.83</code>"))
@@ -161,7 +161,7 @@ async def on_date_button(cb: CallbackQuery):
 async def date_input(m: Message, state: FSMContext):
     """Ответ на «Напишите дату» после кнопки календаря «✏️ Ввести дату»."""
     place = place_from(await state.get_data())
-    day = parse_date(m.text, date.today())
+    day = parse_date(m.text, local_today())
     if not day:  # состояние остаётся — можно попробовать ещё раз
         await send_prompt(m, state, _("Не понял дату, попробуйте так: <code>21.11</code> или <code>21.11.2026</code>"))
 

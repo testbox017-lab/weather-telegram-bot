@@ -48,7 +48,7 @@ if [ -z "$CHAT" ]; then  # личный бот: единственный пол�
 import json, sys
 from pathlib import Path
 ids = set()
-for name in ("saved_places.json", "last_places.json", "subscriptions.json", "alerts.json", "prefs.json"):
+for name in ("saved_places.json", "last_places.json", "subscriptions.json", "alerts.json"):
     try:
         ids |= {k for k in json.loads((Path(sys.argv[1]) / name).read_text(encoding="utf-8")) if k.lstrip("-").isdigit()}
     except Exception:
