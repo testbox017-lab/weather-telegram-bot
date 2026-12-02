@@ -128,7 +128,7 @@ def format_review(name: str, past: dict, forecasts: dict[str, dict], logging_sin
             line += _("  {mark} прогноз {lo}…{hi}°{rain}", mark=day_mark(max(e_hi, e_lo), rain_ok),
                       lo=_deg(f['tmin']), hi=_deg(f['tmax']), rain=frain)
         out.append(line)
-    mean = sum((hi + lo) / 2 for _, hi, lo, _ in rows) / len(rows)
+    mean = sum((hi + lo) / 2 for _d, hi, lo, _p in rows) / len(rows)
     warm = max(rows, key=lambda r: r[1])
     cold = min(rows, key=lambda r: r[2])
     total = sum(r[3] or 0 for r in rows)

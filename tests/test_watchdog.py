@@ -178,8 +178,15 @@ def test_deploy_in_progress_skips_container(box):
     assert len(box.run()) == 1
 
 
+def test_prefs_of_strangers_do_not_count(box):
+    """prefs.json заводится у любого, кто написал боту, — получателя он не сбивает."""
+    (box.w / "app" / "data" / "prefs.json").write_text('{"1": {}}')
+    box.container("exited", 0)
+    assert len(box.run()) == 1
+
+
 def test_no_chat_found_sends_nothing(box):
-    (box.w / "app" / "data" / "prefs.json").write_text('{"1": {}}')  # двое пользователей — неясно, кому
+    (box.w / "app" / "data" / "last_places.json").write_text('{"1": {}}')  # двое пользователей — неясно, кому
     box.container("exited", 0)
     assert box.run() == []
     (box.w / "app" / ".env").write_text("BOT_TOKEN=123:abc\nADMIN_CHAT_ID=4242\n")

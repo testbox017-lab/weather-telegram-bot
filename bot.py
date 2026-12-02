@@ -10,7 +10,6 @@ import os
 import aiohttp
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
-from aiogram.types import BotCommand
 
 import core
 import i18n

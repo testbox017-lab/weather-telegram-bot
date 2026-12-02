@@ -163,7 +163,9 @@ async def relocalize_places(user_id: int, pause: float = 0.3) -> int:
     records += [(core.subs, r) for r in core.subs._data.get(uid, []) if "lat" in r and "lon" in r]
     records += [(core.alerts, r) for r in core.alerts._data.get(uid, []) if "lat" in r and "lon" in r]
     if uid in core.last_places._data:
-        records.append((core.last_places, core.last_places._data[uid]))
+        last = core.last_places._data[uid]
+        records.append((core.last_places, last))
+        records += [(core.last_places, r) for r in last.get("recent") or [] if isinstance(r, dict) and "lat" in r]
     found: dict[tuple, str | None] = {}
     changed: set = set()
     renamed: set[tuple] = set()

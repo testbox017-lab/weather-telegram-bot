@@ -145,7 +145,8 @@ async def on_places_button(cb: CallbackQuery, state: FSMContext):
         else:
             await cb.answer()
             confirm = InlineKeyboardMarkup(inline_keyboard=[[
-                InlineKeyboardButton(text=_("🗑 Да, удалить"), callback_data=f"pl:rm:{i}"),
+                InlineKeyboardButton(text=_("🗑 Да, удалить"),  # по координатам: номер мог смениться
+                                     callback_data=f"pl:rm:{items[i].lat:.3f}:{items[i].lon:.3f}"),
                 InlineKeyboardButton(text=_("↩️ Нет"), callback_data="pl:del")]])
             try:
                 await cb.message.edit_text(_("Удалить «{name}» из ваших мест?", name=escape(items[i].name)),
@@ -155,7 +156,7 @@ async def on_places_button(cb: CallbackQuery, state: FSMContext):
                 pass
         action = "del"
     if action.startswith("rm:"):
-        removed = saved.remove(uid, int(action[3:])) if action[3:].isdigit() else None
+        removed = saved.remove(uid, place_index(uid, action[3:]))
         await cb.answer(_("Удалено: {name}", name=removed.name) if removed else _("Уже удалено"))
         deleting = bool(saved.list(uid))
     else:
@@ -166,6 +167,18 @@ async def on_places_button(cb: CallbackQuery, state: FSMContext):
         await cb.message.edit_text(text, reply_markup=markup)
     except Exception:  # например, «message is not modified»
         await cb.message.answer(text, reply_markup=markup)
+
+
+def place_index(uid: int, value: str) -> int:
+    """«51.183:32.833» → номер места с этими координатами; старые кнопки — просто номер; не нашлось → -1."""
+    if value.isdigit():
+        return int(value)
+    try:
+        lat, lon = map(float, value.split(":"))
+    except ValueError:
+        return -1
+    i = saved.find(uid, lat, lon)
+    return -1 if i is None else i
 
 
 @router.callback_query(F.data.startswith("fa:"))
