@@ -71,6 +71,7 @@ def test_favorites_add_dedupe_delete(tmp_path):
     assert fav.list(2) == []
     assert fav.remove_by(1, "киев").name == "Киев"
     assert fav.remove_by(1, "5") is None
+    assert fav.remove_by(1, "²") is None  # «цифра» для isdigit(), но не число
     assert fav.remove_by(1, "1").lat == 51.2
     assert fav.list(1) == []
 

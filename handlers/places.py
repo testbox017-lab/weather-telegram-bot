@@ -139,7 +139,7 @@ async def on_places_button(cb: CallbackQuery, state: FSMContext):
         return
     if action.startswith("ask:"):  # первый шаг удаления — переспросить
         items = saved.list(uid)
-        i = int(action[4:]) if action[4:].isdigit() else -1
+        i = int(action[4:]) if action[4:].isdecimal() else -1
         if not 0 <= i < len(items):
             await cb.answer(_("Уже удалено"))
         else:
@@ -171,7 +171,7 @@ async def on_places_button(cb: CallbackQuery, state: FSMContext):
 
 def place_index(uid: int, value: str) -> int:
     """«51.183:32.833» → номер места с этими координатами; старые кнопки — просто номер; не нашлось → -1."""
-    if value.isdigit():
+    if value.isdecimal():
         return int(value)
     try:
         lat, lon = map(float, value.split(":"))

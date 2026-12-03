@@ -222,3 +222,24 @@ def test_magnetic_storm_alert():
     ev = dict((k, t) for k, _, t in detect(d, kp, NOW))
     assert ev["magnet"] == "🧲 Магнитная буря G2 (Kp 6) около 20:00"
     assert "magnet" not in kinds(d) and "magnet" not in {k for k, *_ in detect(d, [(kp[0][0], 3.0, "")], NOW)}
+
+
+@pytest.mark.asyncio
+async def test_check_all_retries_after_failed_send(tmp_path):
+    """Сообщение не ушло (таймаут Telegram) — событие не считается отправленным и придёт при следующей проверке."""
+    s = Alerts(tmp_path / "a.json")
+    s.add(1, P)
+    sent, fail = [], [True]
+
+    async def fetch(place):
+        return make(codes=at(20, 95, 3))
+
+    async def send(uid, alert, texts):
+        if fail.pop() if fail else False:
+            raise TimeoutError("Request timeout")
+        sent.append(texts)
+
+    assert await check_all(s, fetch, send, NOW) == 0 and sent == []
+    assert await check_all(s, fetch, send, NOW) == 1 and "Гроза" in sent[0][0]
+    assert await check_all(s, fetch, send, NOW) == 0  # и только один раз
+    assert "storm:2026-11-14" in Alerts(tmp_path / "a.json").list(1)[0]["sent"]

@@ -179,7 +179,7 @@ class Favorites:
     def remove_by(self, user_id: int, key: str) -> Place | None:
         """Удаление по номеру (с 1) или по названию."""
         key = key.strip()
-        if key.isdigit():
+        if key.isdecimal():
             return self.remove(user_id, int(key) - 1)
         i = self.find_name(user_id, key)
         return None if i is None else self.remove(user_id, i)
