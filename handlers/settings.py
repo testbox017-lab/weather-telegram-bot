@@ -170,8 +170,8 @@ async def relocalize_places(user_id: int, pause: float = 0.3) -> int:
     changed: set = set()
     renamed: set[tuple] = set()
     for store, r in records:
-        if not r.get("name"):
-            continue
+        if not r.get("name") or r.get("custom") or core.saved.is_custom(user_id, float(r["lat"]), float(r["lon"])):
+            continue  # своё название из «✏️ Переименовать» не трогаем (и в рассылках/предупреждениях тоже)
         key = (r["name"], round(float(r["lat"]), 3), round(float(r["lon"]), 3))
         if key not in found:
             try:

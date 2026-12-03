@@ -56,7 +56,7 @@ async def on_choice_button(cb: CallbackQuery):
         await cb.answer(_("Этот список устарел — напишите название ещё раз"), show_alert=True)
         return
     choices.pop(cb.from_user.id, None)
-    place, action = pending[1][index], pending[2]
+    place, action = core.own_name(cb.from_user.id, pending[1][index]), pending[2]
     await cb.answer()
     try:
         await cb.message.edit_text(f"📍 {escape(place.name)}")
@@ -192,7 +192,8 @@ async def weather_cmd(m: Message, command: CommandObject):
 async def by_location(m: Message):
     """Геолокация — погода в этой точке (для «Моих мест» её перехватывает роутер places)."""
     loc = m.location
-    await reply_for_place(m, Place(_("Ваше местоположение"), loc.latitude, loc.longitude), 1, m.from_user.id)
+    place = core.own_name(m.from_user.id, Place(_("Ваше местоположение"), loc.latitude, loc.longitude))
+    await reply_for_place(m, place, 1, m.from_user.id)
 
 
 @router.message(menu(BTN_NOW))

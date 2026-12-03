@@ -93,6 +93,7 @@ def parse_cb(data: str | None) -> tuple[int, float, float] | None:
 
 
 FAV_LIMIT = 20
+NAME_LIMIT = 40  # длина своего названия места (как у «/add широта долгота название»)
 _NUM = r"([-+]?\d{1,3}(?:[.,]\d+)?)"
 _COORDS_RE = re.compile(rf"^\s*{_NUM}\s*[,;\s]\s*{_NUM}\s*(.*)$")
 
@@ -109,7 +110,7 @@ def parse_coords(text: str | None) -> tuple[float, float, str] | None:
         return None
     if not (-90 <= lat <= 90 and -180 <= lon <= 180):
         return None
-    return lat, lon, rest.strip(" ,;-—")[:40]
+    return lat, lon, rest.strip(" ,;-—")[:NAME_LIMIT]
 
 
 def coords_name(lat: float, lon: float) -> str:
@@ -165,7 +166,7 @@ class Favorites:
         if i is None:
             i = self.find_name(user_id, place.name)
         if i is not None:
-            if items[i] == new:
+            if {k: items[i].get(k) for k in new} == new:  # то же место (своё название сохраняется)
                 return "exists"
             items[i] = new
             self._save_safe()
@@ -175,6 +176,26 @@ class Favorites:
         items.append(new)
         self._save_safe()
         return "added"
+
+    def rename(self, user_id: int, lat: float, lon: float, name: str) -> str:
+        """Своё название места: 'ok' | 'same' | 'taken' (так уже зовут другое место) | 'missing'.
+        Отмечаем "custom", чтобы смена языка не заменила его названием из геокодера."""
+        i = self.find(user_id, lat, lon)
+        if i is None:
+            return "missing"
+        j = self.find_name(user_id, name)
+        if j is not None and j != i:
+            return "taken"
+        item = self._data[str(user_id)][i]
+        if item["name"] == name and item.get("custom"):
+            return "same"
+        item["name"], item["custom"] = name, True
+        self._save_safe()
+        return "ok"
+
+    def is_custom(self, user_id: int, lat: float, lon: float) -> bool:
+        i = self.find(user_id, lat, lon)
+        return i is not None and bool(self._data[str(user_id)][i].get("custom"))
 
     def remove_by(self, user_id: int, key: str) -> Place | None:
         """Удаление по номеру (с 1) или по названию."""

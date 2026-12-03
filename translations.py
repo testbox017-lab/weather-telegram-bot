@@ -673,6 +673,21 @@ T.update({
                                                           "Couldn't find “{key}” in your places. Numbers are in /places"),
     "Сообщение устарело, откройте /places": ("Повідомлення застаріло, відкрийте /places",
                                              "This message is outdated, open /places"),
+    "✏️ Переименовать": ("✏️ Перейменувати", "✏️ Rename"),
+    "Нажмите место, которое нужно переименовать:": ("Натисніть місце, яке треба перейменувати:",
+                                                    "Tap the place to rename:"),
+    "Отправьте новое название для «{name}», например <i>Дача</i> или <i>Работа</i> (до {n} символов)": (
+        "Надішліть нову назву для «{name}», наприклад <i>Дача</i> або <i>Робота</i> (до {n} символів)",
+        "Send a new name for “{name}”, e.g. <i>Cottage</i> or <i>Work</i> (up to {n} characters)"),
+    "Слишком длинное название — не больше {n} символов. Попробуйте ещё раз": (
+        "Задовга назва — не більше {n} символів. Спробуйте ще раз",
+        "That name is too long — {n} characters at most. Try again"),
+    "Название «{name}» уже занято другим местом. Придумайте другое": (
+        "Назва «{name}» уже зайнята іншим місцем. Придумайте іншу",
+        "The name “{name}” is already used by another place. Pick another one"),
+    "Этого места уже нет в списке": ("Цього місця вже немає у списку", "This place is no longer in your list"),
+    "✏️ Переименовано: «{old}» → «{new}»": ("✏️ Перейменовано: «{old}» → «{new}»",
+                                           "✏️ Renamed: “{old}” → “{new}”"),
     "Уже удалено": ("Уже видалено", "Already removed"),
     "🗑 Да, удалить": ("🗑 Так, видалити", "🗑 Yes, remove"),
     "↩️ Нет": ("↩️ Ні", "↩️ No"),
@@ -955,6 +970,7 @@ T[(
     "• /add <i>город</i> или /add <i>широта долгота [название]</i> — добавить\n"
     "• /places — список, нажмите место, чтобы узнать погоду\n"
     "• /del <i>номер или название</i> — удалить\n"
+    "• ✏️ Переименовать в /places — своё название, например «Дача»\n"
     "• ⭐ В мои места — кнопка под прогнозом\n"
     "\n"
     "{date} — погода на любую дату (прогноз до 16 дней вперёд, архив с 1940 года):\n"
@@ -1008,6 +1024,7 @@ T[(
         "• /add <i>місто</i> або /add <i>широта довгота [назва]</i> — додати\n"
         "• /places — список, натисніть місце, щоб дізнатися погоду\n"
         "• /del <i>номер або назва</i> — видалити\n"
+        "• ✏️ Перейменувати в /places — своя назва, наприклад «Дача»\n"
         "• ⭐ До моїх місць — кнопка під прогнозом\n"
         "\n"
         "{date} — погода на будь-яку дату (прогноз до 16 днів уперед, архів з 1940 року):\n"
@@ -1061,6 +1078,7 @@ T[(
         "• /add <i>city</i> or /add <i>latitude longitude [name]</i> — add\n"
         "• /places — the list, tap a place to get its weather\n"
         "• /del <i>number or name</i> — remove\n"
+        "• ✏️ Rename in /places — your own name, e.g. “Cottage”\n"
         "• ⭐ Save place — a button under a forecast\n"
         "\n"
         "{date} — the weather for any date (forecast up to 16 days ahead, archive since 1940):\n"
