@@ -335,6 +335,11 @@ class Alerts:
             self._save()
         return texts
 
+    def unmark(self, alert: dict, before: dict) -> None:
+        """Вернуть отметки «отправлено» как были до new_events: сообщение не ушло."""
+        alert["sent"] = before
+        self._save()
+
     def remember(self, alert: dict, data: dict) -> None:
         """Вечером запомнить прогноз на завтра — утром сверить его со свежим (вид «change»)."""
         hour = local_hour(data)
@@ -370,9 +375,16 @@ async def check_all(alerts: Alerts, fetch, send, now: datetime, blocked_exc: tup
                 alerts.remember(alert, data)
             if quiet(data):
                 continue
+            before = dict(alert.get("sent") or {})
             texts = alerts.new_events(alert, detect(data, kp, now) + changed(data, alert.get("promise")), now)
             if texts:
-                await send(uid, alert, texts)
+                try:
+                    await send(uid, alert, texts)
+                except blocked_exc:
+                    raise
+                except Exception:  # не дошло (например, таймаут Telegram) — повторим при следующей проверке
+                    alerts.unmark(alert, before)
+                    raise
                 sent += 1
         except blocked_exc:
             logging.info("пользователь %s заблокировал бота — удаляю предупреждения", uid)

@@ -166,7 +166,7 @@ async def unsubscribe_cmd(m: Message, command: CommandObject):
         n = subs.remove_all(uid)
         await m.answer(_("🔕 Отключено рассылок: {n}", n=n) if n else _("Рассылок не было."))
         return
-    removed = subs.remove_index(uid, int(key)) if key.isdigit() else None
+    removed = subs.remove_index(uid, int(key)) if key.isdecimal() else None
     if removed:
         await m.answer(_("🔕 Отключена: {name} — {what}", name=escape(removed['name']),
                          what=describe_sched(removed['sched'])))
@@ -235,7 +235,7 @@ async def on_subs_button(cb: CallbackQuery):
         return
     kind, _sep, sub_id = action.partition(":")
     if kind in ("fmt", "fmt1"):
-        sub = subs.toggle_short(uid, int(sub_id)) if sub_id.isdigit() else None
+        sub = subs.toggle_short(uid, int(sub_id)) if sub_id.isdecimal() else None
         if not sub:
             await cb.answer(_("Рассылка уже отключена"), show_alert=True)
             return
@@ -248,7 +248,7 @@ async def on_subs_button(cb: CallbackQuery):
                 pass
             return
     elif kind == "rm":
-        removed = subs.remove(uid, int(sub_id)) if sub_id.isdigit() else None
+        removed = subs.remove(uid, int(sub_id)) if sub_id.isdecimal() else None
         await cb.answer(_("🔕 Рассылка отключена") if removed else _("Уже отключена"))
     else:
         await cb.answer()
