@@ -446,3 +446,79 @@ async def test_language_switch_renames_places(tg, recorded):
     await tg.press("cfg:lang:uk")
     assert [p.name for p in core.saved.list(UID)] == ["Бахмач, Чернігівська область, Україна", "Дача"]
     assert tg.session.texts()[-2] == "📍 Назви місць тепер теж цією мовою: 1"
+
+
+@pytest.fixture
+def stores(tg, monkeypatch, tmp_path):
+    alerts = core.Alerts(tmp_path / "alerts.json")
+    monkeypatch.setattr(core, "alerts", alerts)
+    return alerts
+
+
+@pytest.mark.asyncio
+async def test_rename_place_everywhere(tg, stores, recorded):
+    core.saved.add(UID, BAKHMACH)
+    core.subs.add(UID, BAKHMACH, {"times": ["07:00"]}, "Europe/Kyiv", datetime.now(timezone.utc))
+    stores.add(UID, BAKHMACH)
+    core.last_places.set(UID, BAKHMACH)
+    await tg.send("/places")
+    assert "pl:ren" in [b.callback_data for row in tg.session.calls[-1].reply_markup.inline_keyboard for b in row]
+    await tg.press("pl:ren")
+    pick = [c for c in tg.session.calls if isinstance(c, EditMessageText)][-1]
+    assert pick.reply_markup.inline_keyboard[0][0].callback_data == "pl:rn:51.180:32.830"
+    await tg.press("pl:rn:51.180:32.830")
+    assert await tg.state() == Input.rename.state
+    assert "новое название для «Бахмач" in tg.session.texts()[-1]
+    await tg.send("x" * 41)  # слишком длинно — ждём дальше
+    assert await tg.state() == Input.rename.state
+    await tg.send("  Дом   <b>родной</b> ")
+    assert await tg.state() is None and not recorded  # текст не ушёл в погоду
+    new = "Дом <b>родной</b>"
+    assert [p.name for p in core.saved.list(UID)] == [new]
+    assert core.subs.list(UID)[0]["name"] == new
+    assert stores.list(UID)[0]["name"] == new
+    assert core.last_places.get(UID).name == new
+    assert core.place_name(UID, 51.18, 32.83) == new
+    assert any("Переименовано" in t and "Дом &lt;b&gt;родной&lt;/b&gt;" in t for t in tg.session.texts())
+
+
+@pytest.mark.asyncio
+async def test_rename_rejects_taken_name_and_survives_language_switch(tg, stores):
+    core.saved.add(UID, BAKHMACH)
+    core.saved.add(UID, Place("Дача", 50.0, 30.0))
+    await tg.press("pl:rn:51.180:32.830")
+    await tg.send("дача")
+    assert "уже занято" in tg.session.texts()[-1] and await tg.state() == Input.rename.state
+    await tg.send(BAKHMACH.name)  # оставить имя как есть, но своим — геокодер его больше не переводит
+    assert await tg.state() is None
+    await tg.press("cfg:lang:uk")  # смена языка своё название не трогает
+    assert [p.name for p in core.saved.list(UID)] == [BAKHMACH.name, "Дача"]
+
+
+@pytest.mark.asyncio
+async def test_rename_place_deleted_meanwhile(tg, stores):
+    core.saved.add(UID, BAKHMACH)
+    await tg.press("pl:rn:51.180:32.830")
+    core.saved.remove(UID, 0)
+    await tg.send("Дача")
+    assert await tg.state() is None and "уже нет" in tg.session.texts()[-1] and not core.saved.list(UID)
+    await tg.press("pl:rn:51.180:32.830")
+    assert await tg.state() is None
+
+
+@pytest.mark.asyncio
+async def test_renamed_place_shown_under_own_name(tg, stores, monkeypatch):
+    """Город текстом, координаты или кнопка выбора — если место переименовано, везде «Дача»."""
+    core.saved.add(UID, BAKHMACH)
+    core.saved.rename(UID, BAKHMACH.lat, BAKHMACH.lon, "Дача")
+    got = []
+
+    async def fake_reply(m, place, days, user_id):
+        got.append(place.name)
+
+    monkeypatch.setattr(weather_router, "reply_for_place", fake_reply)
+    await tg.send("Бахмач")
+    await tg.send("51.18, 32.83")
+    await tg.send("51.18, 32.83 Поле")  # своё имя в запросе важнее
+    await tg.send("50.0, 30.0")  # чужая точка — как раньше
+    assert got == ["Дача", "Дача", "Поле", "Точка 50.00, 30.00"]

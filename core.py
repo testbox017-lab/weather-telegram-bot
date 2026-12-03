@@ -5,7 +5,7 @@ import itertools
 import logging
 import os
 from collections.abc import Awaitable, Callable
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import date
 from html import escape
 from pathlib import Path
@@ -114,6 +114,7 @@ HELP = N_(
     "• /add <i>город</i> или /add <i>широта долгота [название]</i> — добавить\n"
     "• /places — список, нажмите место, чтобы узнать погоду\n"
     "• /del <i>номер или название</i> — удалить\n"
+    "• ✏️ Переименовать в /places — своё название, например «Дача»\n"
     "• ⭐ В мои места — кнопка под прогнозом\n\n"
     "{date} — погода на любую дату (прогноз до 16 дней вперёд, архив с 1940 года):\n"
     "• /date <i>21.11</i> или <i>21.11.2026</i>, <i>завтра</i>, <i>вчера</i> [город или координаты]\n"
@@ -197,6 +198,7 @@ class Input(StatesGroup):
     place = State()     # место для «Моих мест»: город, координаты или геолокация
     date = State()      # дата для места из данных состояния
     sub_time = State()  # время рассылки для места из данных состояния
+    rename = State()    # новое название места из «Моих мест» (координаты в данных состояния)
 
 
 MENU_BUTTONS = tuple(v for b in (BTN_GEO, BTN_NOW, BTN_WEEK, BTN_HELP, BTN_PLACES, BTN_DATE, BTN_SUBS, BTN_PING,
@@ -269,6 +271,15 @@ def place_from(data: dict) -> Place | None:
 
 def fmt_place(p: Place) -> str:
     return f"{escape(p.name)} ({p.lat:.2f}, {p.lon:.2f})"
+
+
+def own_name(user_id: int, place: Place) -> Place:
+    """Найденное геокодером (или по координатам) место, которое пользователь переименовал в «Моих местах»,
+    показываем под его названием: «Бахмач» → «Дача»."""
+    i = saved.find(user_id, place.lat, place.lon)
+    if i is None or not saved.is_custom(user_id, place.lat, place.lon):
+        return place
+    return replace(place, name=saved.list(user_id)[i].name)
 
 
 def place_name(user_id: int, lat: float, lon: float) -> str:
@@ -500,7 +511,8 @@ async def with_place(m: Message, user_id: int, query: str, action: PlaceAction) 
     coords = parse_coords(query)
     if coords:
         lat, lon, name = coords
-        await action(m, Place(name or coords_name(lat, lon), lat, lon))
+        place = Place(name, lat, lon) if name else own_name(user_id, Place(coords_name(lat, lon), lat, lon))
+        await action(m, place)
         return True
     try:
         places, obvious = await client.find_cities(query)
@@ -513,7 +525,7 @@ async def with_place(m: Message, user_id: int, query: str, action: PlaceAction) 
                          q=escape(query)))
         return False
     if obvious:
-        await action(m, places[0])
+        await action(m, own_name(user_id, places[0]))
         return True
     choice_id = next(choice_ids)
     choices[user_id] = (choice_id, places, action)

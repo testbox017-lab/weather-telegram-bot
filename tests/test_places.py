@@ -86,3 +86,20 @@ def test_favorites_limit(tmp_path):
 
 def test_fav_callback_fits():
     assert len(f"fa:{-89.9999:.3f}:{-179.9999:.3f}".encode()) <= 64
+
+
+def test_rename_place(tmp_path):
+    from places import Favorites
+    fav = Favorites(tmp_path / "f.json")
+    fav.add(1, Place("Бахмач, Черниговская область, Украина", 51.18, 32.83))
+    fav.add(1, Place("Киев, Украина", 50.45, 30.52))
+    assert fav.rename(1, 51.18, 32.83, "Дача") == "ok"
+    assert fav.rename(1, 51.18, 32.83, "Дача") == "same"
+    assert fav.rename(1, 50.45, 30.52, "дача") == "taken"  # имя другого места, без учёта регистра
+    assert fav.rename(1, 50.45, 30.52, "киев, украина") == "ok"  # своё же имя в другом регистре — можно
+    assert fav.rename(1, 10.0, 10.0, "Работа") == "missing"
+    assert fav.is_custom(1, 51.18, 32.83) and not fav.is_custom(1, 10.0, 10.0)
+    again = Favorites(tmp_path / "f.json")  # сохранилось в файл
+    assert [p.name for p in again.list(1)] == ["Дача", "киев, украина"]
+    assert again.add(1, Place("Дача", 51.18, 32.83)) == "exists"  # ⭐ под прогнозом не сбрасывает метку
+    assert again.is_custom(1, 51.18, 32.83)

@@ -1,4 +1,4 @@
-"""Роутер places: «Мои места» — /add, /places, /del, кнопки списка, ⭐ под прогнозом и /compare."""
+"""Роутер places: «Мои места» — /add, /places, /del, переименование, кнопки списка, ⭐ под прогнозом и /compare."""
 import asyncio
 import logging
 from html import escape
@@ -13,15 +13,20 @@ from charts import compare_chart
 from core import (ASK_PLACE, BTN_PLACES, INPUT_TEXT, KEEP_INPUT, Input, drop_prompt, fmt_place, menu,
                   open_places_markup, place_name, saved, send_prompt, short_name, with_place)
 from i18n import _
-from places import DEFAULT_NAME, FAV_LIMIT, build_cb, coords_name, parse_coords
+from places import DEFAULT_NAME, FAV_LIMIT, NAME_LIMIT, build_cb, coords_name, parse_coords
 from weather import Place
 from weekend import compare_text
 
 router = Router(name="places")
 
 
-def places_view(user_id: int, deleting: bool = False) -> tuple[str, InlineKeyboardMarkup]:
+def places_view(user_id: int, deleting: bool = False, renaming: bool = False) -> tuple[str, InlineKeyboardMarkup]:
     items = saved.list(user_id)
+    if renaming and items:  # по координатам: номер мог смениться, пока пользователь думает
+        rows = [[InlineKeyboardButton(text=f"✏️ {p.name}"[:60], callback_data=f"pl:rn:{p.lat:.3f}:{p.lon:.3f}")]
+                for p in items]
+        rows.append([InlineKeyboardButton(text=_("↩️ Готово"), callback_data="pl:list")])
+        return _("Нажмите место, которое нужно переименовать:"), InlineKeyboardMarkup(inline_keyboard=rows)
     if deleting:
         rows = [[InlineKeyboardButton(text=f"❌ {p.name}"[:60], callback_data=f"pl:ask:{i}")]
                 for i, p in enumerate(items)]
@@ -31,10 +36,15 @@ def places_view(user_id: int, deleting: bool = False) -> tuple[str, InlineKeyboa
             for p in items]
     actions = [InlineKeyboardButton(text=_("➕ Добавить"), callback_data="pl:add")]
     if items:
-        actions.append(InlineKeyboardButton(text=_("🗑 Удалить"), callback_data="pl:del"))
-    if len(items) >= 2:
-        actions.append(InlineKeyboardButton(text=_("📊 Сравнить"), callback_data="pl:cmp"))
+        actions.append(InlineKeyboardButton(text=_("✏️ Переименовать"), callback_data="pl:ren"))
     rows.append(actions)
+    more = []
+    if items:
+        more.append(InlineKeyboardButton(text=_("🗑 Удалить"), callback_data="pl:del"))
+    if len(items) >= 2:
+        more.append(InlineKeyboardButton(text=_("📊 Сравнить"), callback_data="pl:cmp"))
+    if more:
+        rows.append(more)
     if items:
         text = _("⭐ Мои места:") + "\n" + "\n".join(f"{i}. {fmt_place(p)}" for i, p in enumerate(items, 1))
     else:
@@ -77,6 +87,73 @@ async def place_location(m: Message, state: FSMContext):
     await state.clear()
     loc = m.location
     await save_place(m, m.from_user.id, Place(coords_name(loc.latitude, loc.longitude), loc.latitude, loc.longitude))
+
+
+async def ask_rename(m: Message, state: FSMContext, place: Place):
+    await state.set_state(Input.rename)
+    await state.update_data(rename=[place.lat, place.lon])
+    await send_prompt(m, state, _("Отправьте новое название для «{name}», например <i>Дача</i> или <i>Работа</i> "
+                                  "(до {n} символов)", name=escape(place.name), n=NAME_LIMIT))
+
+
+@router.message(Input.rename, INPUT_TEXT, flags=KEEP_INPUT)
+async def rename_input(m: Message, state: FSMContext):
+    """Ответ на «Отправьте новое название…»."""
+    uid = m.from_user.id
+    name = " ".join(m.text.split())
+    if len(name) > NAME_LIMIT:
+        await m.answer(_("Слишком длинное название — не больше {n} символов. Попробуйте ещё раз", n=NAME_LIMIT))
+        return  # ожидание остаётся
+    try:
+        lat, lon = map(float, (await state.get_data()).get("rename") or ())
+    except (TypeError, ValueError):
+        lat = lon = None
+    i = None if lat is None else saved.find(uid, lat, lon)
+    if i is None:
+        await drop_prompt(m.bot, m.chat.id, state)
+        await state.clear()
+        await m.answer(_("Этого места уже нет в списке"), reply_markup=open_places_markup())
+        return
+    old = saved.list(uid)[i].name
+    result = saved.rename(uid, lat, lon, name)
+    if result == "taken":
+        await m.answer(_("Название «{name}» уже занято другим местом. Придумайте другое", name=escape(name)))
+        return
+    await drop_prompt(m.bot, m.chat.id, state)
+    await state.clear()
+    rename_everywhere(uid, lat, lon, name)
+    await m.answer(_("✏️ Переименовано: «{old}» → «{new}»", old=escape(old), new=escape(name)))
+    text, markup = places_view(uid)
+    await m.answer(text, reply_markup=markup)
+
+
+def rename_everywhere(user_id: int, lat: float, lon: float, name: str) -> None:
+    """Новое название и в рассылках, предупреждениях и недавних местах с теми же координатами —
+    чтобы прогнозы, рассылки и кнопки показывали «Дачу», а не старое имя."""
+    key = (round(lat, 3), round(lon, 3))
+    uid = str(user_id)
+
+    def same(r) -> bool:
+        try:
+            return isinstance(r, dict) and (round(float(r["lat"]), 3), round(float(r["lon"]), 3)) == key
+        except (KeyError, TypeError, ValueError):
+            return False
+
+    last = core.last_places._data.get(uid)
+    stores = [(core.subs, core.subs._data.get(uid, [])), (core.alerts, core.alerts._data.get(uid, [])),
+              (core.last_places, ([last] + list(last.get("recent") or [])) if last else [])]
+    for store, records in stores:
+        hit = False
+        for r in records:
+            if same(r) and r.get("name") != name:
+                r["name"] = name
+                hit = True
+        if hit:
+            save = getattr(store, "_save_safe", None) or getattr(store, "_save", None) or store.save
+            try:
+                save()
+            except Exception:
+                logging.exception("не удалось сохранить новое название места")
 
 
 @router.message(Command("add"))
@@ -136,6 +213,23 @@ async def on_places_button(cb: CallbackQuery, state: FSMContext):
     if action == "cmp":
         await cb.answer()
         await send_compare(cb.message, uid)
+        return
+    if action == "ren":
+        await cb.answer()
+        text, markup = places_view(uid, renaming=True)
+        try:
+            await cb.message.edit_text(text, reply_markup=markup)
+        except Exception:
+            await cb.message.answer(text, reply_markup=markup)
+        return
+    if action.startswith("rn:"):
+        i = place_index(uid, action[3:])
+        items = saved.list(uid)
+        if not 0 <= i < len(items):
+            await cb.answer(_("Этого места уже нет в списке"), show_alert=True)
+            return
+        await cb.answer()
+        await ask_rename(cb.message, state, items[i])
         return
     if action.startswith("ask:"):  # первый шаг удаления — переспросить
         items = saved.list(uid)
