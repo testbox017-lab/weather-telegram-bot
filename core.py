@@ -166,6 +166,34 @@ HELP = N_(
 )
 
 
+TG_LIMIT = 4000  # Telegram принимает до 4096 символов; с запасом на HTML-теги
+
+
+def split_text(text: str, limit: int = TG_LIMIT) -> list[str]:
+    """Длинный текст — на части не длиннее limit, по границам абзацев (потом строк): справка давно больше 4096."""
+    if len(text) <= limit:
+        return [text]
+    for sep in ("\n\n", "\n"):
+        chunks, cur = [], ""
+        for piece in text.split(sep):
+            if cur and len(cur) + len(sep) + len(piece) > limit:
+                chunks.append(cur)
+                cur = piece
+            else:
+                cur = f"{cur}{sep}{piece}" if cur else piece
+        chunks.append(cur)
+        if all(len(c) <= limit for c in chunks):
+            return chunks
+    return [text[i:i + limit] for i in range(0, len(text), limit)]
+
+
+async def answer_long(m: Message, text: str, **kw) -> None:
+    """m.answer для длинного текста: несколько сообщений, клавиатура (reply_markup) — у последнего."""
+    chunks = split_text(text)
+    for i, chunk in enumerate(chunks):
+        await m.answer(chunk, **(kw if i == len(chunks) - 1 else {}))
+
+
 def help_text() -> str:
     return _(HELP, geo=_(BTN_GEO), now=_(BTN_NOW), week=_(BTN_WEEK), places=_(BTN_PLACES), fav_limit=FAV_LIMIT,
              date=_(BTN_DATE), subs=_(BTN_SUBS), sub_limit=SUB_LIMIT, alerts=_(BTN_ALERTS), alert_limit=ALERT_LIMIT,

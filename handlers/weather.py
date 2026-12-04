@@ -31,8 +31,8 @@ router = Router(name="weather")
 
 @router.message(CommandStart())
 async def start(m: Message):
-    await m.answer(_("Привет, {name}! 👋", name=escape(m.from_user.first_name or "")) + "\n\n" + help_text(),
-                   reply_markup=keyboard())
+    await core.answer_long(m, _("Привет, {name}! 👋", name=escape(m.from_user.first_name or "")) + "\n\n"
+                           + help_text(), reply_markup=keyboard())
     text, markup = settings_handlers.language_view(m.from_user.id)  # выбор языка — сразу, на всех трёх языках
     await m.answer(text, reply_markup=markup)
     try:  # подписи команд в меню «/» — на языке пользователя
@@ -43,7 +43,7 @@ async def start(m: Message):
 
 @router.message(Command("help"))
 async def help_cmd(m: Message):
-    await m.answer(help_text(), reply_markup=keyboard())
+    await core.answer_long(m, help_text(), reply_markup=keyboard())
 
 
 
