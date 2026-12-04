@@ -17,7 +17,7 @@ from aiogram.types import CallbackQuery, Message
 import db
 from i18n import N_, _, wd
 
-TEXT, LOCATION = "text", "location"
+TEXT, LOCATION, VOICE = "text", "location", "voice"
 TOP = 8
 COMMAND = re.compile(r"^/([A-Za-z0-9_]{1,32})(?:@\w+)?(?:\s|$)")
 
@@ -31,6 +31,7 @@ CALLBACK_GROUPS = {
 NAMES = {
     TEXT: N_("город или координаты текстом"),
     LOCATION: N_("геолокация"),
+    VOICE: N_("голосовое"),
     "cb:place": N_("кнопка: погода в месте"),
     "cb:refresh": N_("кнопка: 🔄 обновить"),
     "cb:hourly": N_("кнопка: ⏱ по часам"),
@@ -68,6 +69,8 @@ def kind_of(event) -> str | None:
         return None
     if event.location:
         return LOCATION
+    if event.voice:
+        return VOICE
     text = (event.text or "").strip()
     if not text:
         return None

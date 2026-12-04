@@ -29,6 +29,8 @@ def test_kind_of():
     assert kind_of(msg("Бахмач")) == "text"  # сам город не сохраняется
     assert kind_of(msg(location=(51.1, 32.8))) == "location"
     assert kind_of(msg()) is None
+    voice = msg().model_copy(update={"voice": {"file_id": "v", "file_unique_id": "v", "duration": 2}})
+    assert kind_of(voice) == "voice"
     cb = CallbackQuery(id="1", from_user=USER, chat_instance="c", data="hr:51.18:32.83")
     assert kind_of(cb) == "cb:hourly"
     assert kind_of(cb.model_copy(update={"data": "zz:1"})) == "cb:other"

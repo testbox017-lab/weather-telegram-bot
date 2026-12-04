@@ -4,12 +4,17 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     MPLBACKEND=Agg \
     MPLCONFIGDIR=/tmp/matplotlib \
-    DATA_DIR=/data
+    DATA_DIR=/data \
+    WHISPER_DIR=/models \
+    HF_HOME=/models/hf
 
 WORKDIR /app
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+# Голосовые вопросы: Whisper на CPU (stt.py). Модель скачивается при первом запуске в том /models
+COPY requirements-voice.txt .
+RUN pip install --no-cache-dir -r requirements-voice.txt
 
 COPY *.py ./
 COPY handlers/ ./handlers/
@@ -21,11 +26,12 @@ ENV GIT_COMMIT=$GIT_COMMIT GIT_DATE=$GIT_DATE
 
 # Непривилегированный пользователь и папка для данных пользователей бота
 RUN useradd --create-home --uid 1000 bot \
-    && mkdir -p /data \
-    && chown bot:bot /data
+    && mkdir -p /data /models \
+    && chown bot:bot /data /models
 USER bot
 
 VOLUME /data
+VOLUME /models
 
 # Бот раз в минуту пишет /data/heartbeat.json; если метка устарела или планировщик рассылок завис,
 # контейнер становится unhealthy (это видит мониторинг сервера). Подробности: health.py

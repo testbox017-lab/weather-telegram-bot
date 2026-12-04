@@ -546,6 +546,115 @@ async def test_dacha_button_and_failure(tg, monkeypatch):
     assert "данные для дачи" in tg.session.texts()[-1]
 
 
+@pytest.fixture
+def forecast(monkeypatch):
+    """FakeClient.fetch: прогноз с дождём сегодня в 18:00 (по данным test_ask)."""
+    from tests.test_ask import data
+
+    asked = []
+
+    async def fetch(place, days=1):
+        asked.append((place.name, days))
+        return data(rain_at={18})
+
+    monkeypatch.setattr(core.client, "fetch", fetch, raising=False)
+    return asked
+
+
+@pytest.mark.asyncio
+async def test_question_uses_last_place(tg, forecast, recorded):
+    core.last_places.set(UID, BAKHMACH)
+    await tg.send("будет ли дождь в 18:00?")
+    assert not recorded  # не ушло в поиск города
+    assert tg.session.texts()[-1].startswith("📍 Бахмач, сегодня в 18:00: ☔ да, будет дождь")
+
+
+@pytest.mark.asyncio
+async def test_question_with_place_in_locative(tg, forecast, recorded):
+    await tg.send("Будет ли дождь в Бахмаче в 18:00?")  # «Бахмаче» → геокодер «Бахмач»
+    assert forecast and forecast[0][0] == BAKHMACH.name
+    assert "☔" in tg.session.texts()[-1]
+    assert core.last_places.get(UID).name == BAKHMACH.name
+
+
+@pytest.mark.asyncio
+async def test_question_unknown_place_and_no_last_place(tg, forecast, recorded):
+    await tg.send("будет ли дождь в Абырвалге?")
+    assert "Не нашёл место «Абырвалге»" in tg.session.texts()[-1]
+    await tg.send("будет ли дождь завтра?")
+    assert "Напишите название города" in tg.session.texts()[-1] and not forecast
+
+
+@pytest.mark.asyncio
+async def test_city_still_goes_to_lookup(tg, forecast, recorded):
+    await tg.send("Бахмач")
+    assert recorded == [("city", "Бахмач", 1)] and not forecast
+
+
+async def send_voice(tg_fixture, monkeypatch, recognized, duration=3):
+    """Голосовое: скачивание и Whisper подменены, проверяем, что текст идёт дальше как вопрос или город."""
+    import io
+
+    from aiogram.types import Voice
+
+    import stt
+
+    async def download(self, file, *args, **kwargs):
+        return io.BytesIO(b"OggS")
+
+    async def transcribe(audio, lang):
+        assert audio == b"OggS"
+        return recognized
+
+    monkeypatch.setattr(Bot, "download", download)
+    monkeypatch.setattr(stt, "enabled", lambda: True)
+    monkeypatch.setattr(stt, "transcribe", transcribe)
+    msg = Message(message_id=77, date=datetime.now(timezone.utc), chat=CHAT, from_user=USER,
+                  voice=Voice(file_id="v", file_unique_id="v", duration=duration))
+    await DP.feed_update(Bot("42:TEST", session=tg_fixture.session), Update(update_id=77, message=msg))
+
+
+@pytest.mark.asyncio
+async def test_voice_question(tg, forecast, recorded, monkeypatch):
+    core.last_places.set(UID, BAKHMACH)
+    await send_voice(tg, monkeypatch, " Будет ли дождь в 18:00?")
+    texts = tg.session.texts()
+    assert texts[-2] == "🎙 <i>Будет ли дождь в 18:00?</i>" and "☔ да, будет дождь" in texts[-1]
+
+
+@pytest.mark.asyncio
+async def test_voice_city_and_too_long(tg, forecast, recorded, monkeypatch):
+    await send_voice(tg, monkeypatch, "Бахмач.")
+    assert recorded == [("city", "Бахмач", 1)]
+    await send_voice(tg, monkeypatch, "Бахмач.", duration=90)
+    assert "Слишком длинное" in tg.session.texts()[-1]
+
+
+@pytest.mark.asyncio
+async def test_voice_disabled(tg, monkeypatch):
+    import stt
+
+    monkeypatch.setattr(stt, "enabled", lambda: False)
+    msg = Message(message_id=78, date=datetime.now(timezone.utc), chat=CHAT, from_user=USER,
+                  voice={"file_id": "v", "file_unique_id": "v", "duration": 2})
+    await DP.feed_update(Bot("42:TEST", session=tg.session), Update(update_id=78, message=msg))
+    assert "Голосовые пока не распознаю" in tg.session.texts()[-1]
+
+
+@pytest.mark.asyncio
+async def test_question_prefers_matching_geocoder_result(tg, forecast, recorded, monkeypatch):
+    kyiv, village = Place("Київ, Україна", 50.45, 30.52), Place("Києво-Олександрівське, Україна", 48.0, 35.0)
+    asked = []
+
+    async def find_cities(query):
+        asked.append(query)
+        return ([kyiv], True) if query == "Київ" else ([village], True) if query.startswith("Києв") else ([], False)
+
+    monkeypatch.setattr(core.client, "find_cities", find_cities, raising=False)
+    await tg.send("скільки градусів у Києві завтра?")
+    assert asked[0] == "Київ" and forecast[-1][0] == kyiv.name
+
+
 @pytest.mark.asyncio
 async def test_stats_counts_and_owner_only(tg, recorded, monkeypatch, tmp_path):
     import stats

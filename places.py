@@ -56,6 +56,16 @@ class LastPlaces:
                 return r["name"]
         return None
 
+    def recent(self, user_id: int) -> list[Place]:
+        """Последнее место и недавние, без повторов (для вопросов «будет ли дождь в Бахмаче?»)."""
+        v = self._data.get(str(user_id)) or {}
+        out = []
+        for r in [v] + list(v.get("recent") or []):
+            if isinstance(r, dict) and {"name", "lat", "lon"} <= r.keys() \
+                    and not any(_same(r, {"lat": p.lat, "lon": p.lon}) for p in out):
+                out.append(Place(r["name"], float(r["lat"]), float(r["lon"])))
+        return out
+
     def name_for(self, user_id: int, lat: float, lon: float) -> str:
         """Имя места по координатам из кнопки, если пользователь недавно смотрел это место."""
         return self.known_name(user_id, lat, lon) or _(DEFAULT_NAME)
