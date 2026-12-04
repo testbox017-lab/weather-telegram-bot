@@ -16,6 +16,66 @@ T = {
     "Суббота": ("Субота", "Saturday"),
     "Воскресенье": ("Неділя", "Sunday"),
 
+    # ---------- Сравнение со вчера и с прошлым годом (weather.day_vs_yesterday, year_ago_text) ----------
+    "Сравнение со вчера": ("Порівняння з учора", "Compared with yesterday"),
+    "📆 Вчера было {lo}…{hi}°C": ("📆 Учора було {lo}…{hi}°C", "📆 Yesterday was {lo}…{hi}°C"),
+    "🗓 Год назад, {d:%d.%m.%Y}: {lo}…{hi}°C": ("🗓 Рік тому, {d:%d.%m.%Y}: {lo}…{hi}°C",
+                                                  "🗓 A year ago, {d:%d.%m.%Y}: {lo}…{hi}°C"),
+    ", осадки {mm:.1f} мм": (", опади {mm:.1f} мм", ", precipitation {mm:.1f} mm"),
+    " — сегодня на {n}° теплее": (" — сьогодні на {n}° тепліше", " — today is {n}° warmer"),
+    " — сегодня на {n}° холоднее": (" — сьогодні на {n}° холодніше", " — today is {n}° colder"),
+    " — сегодня так же": (" — сьогодні так само", " — today is about the same"),
+
+    # ---------- Дача (dacha.py, handlers/extras.py) ----------
+    "🏡 Дача": ("🏡 Дача", "🏡 Garden"),
+    "Дача: заморозки, осадки, почва, полив": ("Дача: заморозки, опади, ґрунт, полив",
+                                              "Garden: frost, precipitation, soil, watering"),
+    "🏡 <b>Дача — {name}</b>": ("🏡 <b>Дача — {name}</b>", "🏡 <b>Garden — {name}</b>"),
+    "Не удалось получить данные для дачи, попробуйте чуть позже 🙏": (
+        "Не вдалося отримати дані для дачі, спробуйте трохи згодом 🙏",
+        "Couldn't get the garden data, please try again a bit later 🙏"),
+    "⚠️ Предупреждать о заморозках": ("⚠️ Попереджати про заморозки", "⚠️ Warn me about frost"),
+    "❄️ Заморозки: {days}": ("❄️ Заморозки: {days}", "❄️ Frost: {days}"),
+    " — укройте теплолюбивые растения": (" — укрийте теплолюбні рослини", " — cover tender plants"),
+    " — сильный мороз": (" — сильний мороз", " — hard frost"),
+    "🌱 Заморозки на почве возможны: {days}": ("🌱 Можливі заморозки на ґрунті: {days}",
+                                               "🌱 Ground frost possible: {days}"),
+    "❄️ Заморозков в ближайшие {n} дн. не ожидается": ("❄️ Заморозків найближчі {n} дн. не очікується",
+                                                        "❄️ No frost expected in the next {n} days"),
+    "☔️ Осадки за {n} дн.: {mm:.1f} мм": ("☔️ Опади за {n} дн.: {mm:.1f} мм",
+                                          "☔️ Precipitation over {n} days: {mm:.1f} mm"),
+    ", испарилось {mm:.1f} мм": (", випарувалося {mm:.1f} мм", ", evaporated {mm:.1f} mm"),
+    "🌧 Прогноз на {n} дн.: {mm:.1f} мм": ("🌧 Прогноз на {n} дн.: {mm:.1f} мм",
+                                         "🌧 Forecast for {n} days: {mm:.1f} mm"),
+    ", больше всего {day} — {mm:.1f} мм": (", найбільше {day} — {mm:.1f} мм", ", most on {day}: {mm:.1f} mm"),
+    "🌱 Почва: {parts}": ("🌱 Ґрунт: {parts}", "🌱 Soil: {parts}"),
+    "влажность {p}% ({state})": ("вологість {p}% ({state})", "moisture {p}% ({state})"),
+    ", глубже (9–27 см) {p}%": (", глибше (9–27 см) {p}%", ", deeper (9–27 cm) {p}%"),
+    "сухая": ("сухий", "dry"),
+    "в меру влажная": ("помірно вологий", "moderately moist"),
+    "влажная": ("вологий", "moist"),
+    "переувлажнена": ("перезволожений", "waterlogged"),
+    "на поверхности {t}°": ("на поверхні {t}°", "surface {t}°"),
+    "на глубине 6 см {t}°": ("на глибині 6 см {t}°", "at 6 cm {t}°"),
+    "💧 Полив не нужен: холодно, растения не растут и воду почти не берут": (
+        "💧 Полив не потрібен: холодно, рослини не ростуть і майже не беруть води",
+        "💧 No watering needed: it's cold, plants aren't growing and take up almost no water"),
+    "💧 Полив можно отложить: в ближайшие 3 дня ожидается {mm:.0f} мм осадков": (
+        "💧 Полив можна відкласти: найближчі 3 дні очікується {mm:.0f} мм опадів",
+        "💧 Watering can wait: {mm:.0f} mm of precipitation expected in the next 3 days"),
+    "💧 Нужен полив: почва сухая.": ("💧 Потрібен полив: ґрунт сухий.", "💧 Watering needed: the soil is dry."),
+    "💧 Нужен полив: за неделю испарилось на {mm:.0f} мм больше, чем выпало.": (
+        "💧 Потрібен полив: за тиждень випарувалося на {mm:.0f} мм більше, ніж випало.",
+        "💧 Watering needed: {mm:.0f} mm more evaporated this week than fell."),
+    " Поливайте рано утром или вечером, не в жару.": (" Поливайте рано вранці або ввечері, не в спеку.",
+                                                       " Water early in the morning or in the evening, not in the heat."),
+    " Лучше вечером.": (" Краще ввечері.", " Evening is best."),
+    "💧 Скоро понадобится полив: почва подсыхает, проверьте грядки через день-два": (
+        "💧 Незабаром знадобиться полив: ґрунт підсихає, перевірте грядки через день-два",
+        "💧 Watering will be needed soon: the soil is drying out, check the beds in a day or two"),
+    "💧 Полив не нужен: почва достаточно влажная": ("💧 Полив не потрібен: ґрунт достатньо вологий",
+                                                   "💧 No watering needed: the soil is moist enough"),
+
     # ---------- Погода словами (weather.WMO) ----------
     "Ясно": ("Ясно", "Clear"),
     "Преимущественно ясно": ("Переважно ясно", "Mostly clear"),
@@ -996,7 +1056,8 @@ T[(
     "• /radar [город] или 🛰 Радар — снимок радара осадков (RainViewer) и когда начнётся или закончится дождь в ближайшие 3 часа\n"
     "• /models [город] или 🧪 Модели — ECMWF, ICON и GFS (и OpenWeatherMap, если задан ключ) на одном графике: где модели расходятся, прогноз менее надёжен\n"
     "• /review [город] или 📈 Итоги недели — погода за прошедшие 7 дней и насколько точным был прогноз на завтра. По воскресеньям в 20:00 бот присылает итоги сам (отключается в настройках)\n"
-    "• В сводке на сегодня и на дату есть строка 📈 «как обычно в этот день» — норма за 1991–2020\n"
+    "• /dacha [город] или 🏡 Дача — заморозки на неделю, осадки за прошлую и следующую неделю, влажность и температура почвы и нужен ли полив\n"
+    "• В сводке на сегодня и на дату есть строка 📈 «как обычно в этот день» — норма за 1991–2020, а в сводке на сегодня — сравнение со вчера и с этим днём год назад\n"
     "\n"
     "Кроме городов можно искать горы, станции, озёра и достопримечательности: «Говерла», «озеро Свитязь»\n"
     "\n"
@@ -1050,7 +1111,8 @@ T[(
         "• /radar [місто] або 🛰 Радар — знімок радара опадів (RainViewer) і коли почнеться чи закінчиться дощ найближчі 3 години\n"
         "• /models [місто] або 🧪 Моделі — ECMWF, ICON і GFS (і OpenWeatherMap, якщо задано ключ) на одному графіку: де моделі розходяться, прогноз менш надійний\n"
         "• /review [місто] або 📈 Підсумки тижня — погода за минулі 7 днів і наскільки точним був прогноз на завтра. Щонеділі о 20:00 бот надсилає підсумки сам (вимикається в налаштуваннях)\n"
-        "• У зведенні на сьогодні й на дату є рядок 📈 «як зазвичай цього дня» — норма за 1991–2020\n"
+        "• /dacha [місто] або 🏡 Дача — заморозки на тиждень, опади за минулий і наступний тиждень, вологість і температура ґрунту та чи потрібен полив\n"
+        "• У зведенні на сьогодні й на дату є рядок 📈 «як зазвичай цього дня» — норма за 1991–2020, а у зведенні на сьогодні — порівняння з учора і з цим днем рік тому\n"
         "\n"
         "Крім міст можна шукати гори, станції, озера й пам'ятки: «Говерла», «озеро Світязь»\n"
         "\n"
@@ -1104,7 +1166,8 @@ T[(
         "• /radar [city] or 🛰 Radar — a precipitation radar image (RainViewer) and when rain will start or stop in the next 3 hours\n"
         "• /models [city] or 🧪 Models — ECMWF, ICON and GFS (and OpenWeatherMap if a key is set) on one chart: where models disagree, the forecast is less reliable\n"
         "• /review [city] or 📈 Week in review — the past 7 days' weather and how accurate the next-day forecast was. On Sundays at 20:00 the bot sends the review by itself (can be turned off in settings)\n"
-        "• Today's and date summaries include a 📈 “normal for this day” line — the 1991–2020 average\n"
+        "• /dacha [city] or 🏡 Garden — frost for the week, precipitation for the past and next week, soil moisture and temperature, and whether to water\n"
+        "• Today's and date summaries include a 📈 “normal for this day” line — the 1991–2020 average; today's summary also compares with yesterday and with this day a year ago\n"
         "\n"
         "Besides cities you can search for mountains, stations, lakes and landmarks: “Hoverla”, “Svitiaz lake”\n"
         "\n"

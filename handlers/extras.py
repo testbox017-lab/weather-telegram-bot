@@ -1,4 +1,4 @@
-"""Роутер extras: радар осадков (/radar), сравнение моделей (/models), итоги недели (/review)
+"""Роутер extras: радар осадков (/radar), сравнение моделей (/models), итоги недели (/review), дача (/dacha)
 и фоновая forecast_logger(): каждый вечер записывает прогноз на завтра, по воскресеньям присылает итоги."""
 import asyncio
 import logging
@@ -11,6 +11,7 @@ from aiogram.filters import Command, CommandObject
 from aiogram.types import BufferedInputFile, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 import core
+import dacha
 import owm
 from charts import models_chart
 from core import back_markup, for_city, place_name
@@ -102,6 +103,26 @@ async def send_review(m: Message, place: Place):
     await m.answer(text, reply_markup=back_markup(place))
 
 
+# ---------- Дача ----------
+
+async def send_dacha(m: Message, place: Place):
+    try:
+        data = await core.client.fetch_dacha(place)
+    except Exception:
+        logging.exception("dacha error")
+        await m.answer(_("Не удалось получить данные для дачи, попробуйте чуть позже 🙏"))
+        return
+    markup = _markup("da", place, _("🔄 Обновить"))
+    markup.inline_keyboard.insert(1, [InlineKeyboardButton(
+        text=_("⚠️ Предупреждать о заморозках"), callback_data=f"al:new:{place.lat:.3f}:{place.lon:.3f}")])
+    await m.answer(dacha.format_dacha(escape(place.name), data), reply_markup=markup)
+
+
+@router.message(Command("dacha"))
+async def dacha_cmd(m: Message, command: CommandObject):
+    await for_city(m, command.args, send_dacha)
+
+
 @router.message(Command("radar"))
 async def radar_cmd(m: Message, command: CommandObject):
     await for_city(m, command.args, send_radar)
@@ -117,7 +138,7 @@ async def review_cmd(m: Message, command: CommandObject):
     await for_city(m, command.args, send_review)
 
 
-@router.callback_query(F.data.regexp(r"^(rd|md|rv):"))
+@router.callback_query(F.data.regexp(r"^(rd|md|rv|da):"))
 async def on_extras_button(cb: CallbackQuery):
     try:
         kind, lat, lon = cb.data.split(":")
@@ -130,7 +151,7 @@ async def on_extras_button(cb: CallbackQuery):
         return
     await cb.answer()
     place = Place(place_name(cb.from_user.id, lat, lon), lat, lon)
-    await {"rd": send_radar, "md": send_models, "rv": send_review}[kind](cb.message, place)
+    await {"rd": send_radar, "md": send_models, "rv": send_review, "da": send_dacha}[kind](cb.message, place)
 
 
 # ---------- Фон: запись прогнозов и итоги по воскресеньям ----------

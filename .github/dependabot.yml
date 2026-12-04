@@ -1,0 +1,35 @@
+# Dependabot раз в неделю открывает PR с обновлениями; CI (tests.yml) гоняет на них тесты и сборку Docker.
+# Сам ничего не мержит: merge в main = релиз на сервер, его делает владелец.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: Europe/Kyiv
+    open-pull-requests-limit: 5
+    groups:
+      python-minor:            # мелкие обновления библиотек — одним PR
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: Europe/Kyiv
+    ignore:
+      - dependency-name: python   # переход на новую версию Python (3.15…) — только вручную, вместе с CI
+        update-types: [version-update:semver-major, version-update:semver-minor]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+      timezone: Europe/Kyiv
+    groups:
+      actions:
+        patterns: ["*"]
