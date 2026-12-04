@@ -1,11 +1,13 @@
 """Распознавание голосовых сообщений локально, без платных API: faster-whisper (модель Whisper на CPU).
 
 Пакет faster-whisper ставится только в Docker-образ (requirements-voice.txt): без него бот работает как
-раньше, а на голосовое отвечает, что распознавание не включено. Модель (по умолчанию «small», ~0.5 ГБ)
+раньше, а на голосовое отвечает, что распознавание не включено. Модель (по умолчанию «base», ~150 МБ)
 скачивается с Hugging Face при первом запуске в WHISPER_DIR (в Docker — отдельный том, не в data/, чтобы
 не попадать в бэкапы) и загружается заранее, в фоне, чтобы первый голосовой вопрос не ждал минуту.
 
-Настройки в .env: WHISPER_MODEL (tiny/base/small/medium, по умолчанию small), VOICE=off — выключить.
+Настройки в .env: WHISPER_MODEL (tiny/base/small/medium, по умолчанию base), VOICE=off — выключить.
+Проверка на ПК (i7, 2 потока): small распознаёт 3-секундную фразу ~12 с — для короткого ответа медленно,
+поэтому по умолчанию base (в 2–3 раза быстрее; с подсказкой PROMPTS русские вопросы понимает).
 """
 from __future__ import annotations
 
@@ -15,6 +17,7 @@ import logging
 import os
 import threading
 
+DEFAULT_MODEL = "base"
 MAX_SECONDS = 30          # длиннее — это уже не короткий вопрос
 _model = None
 _lock = threading.Lock()  # одна модель и одно распознавание за раз: у сервера 2 ядра
@@ -44,11 +47,12 @@ def _load():
         if _model is None and not _failed:
             from faster_whisper import WhisperModel
 
-            name = os.getenv("WHISPER_MODEL", "small").strip() or "small"
+            name = os.getenv("WHISPER_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
             root = os.getenv("WHISPER_DIR") or None
             try:
                 logging.info("Whisper: загружаю модель %s…", name)
-                _model = WhisperModel(name, device="cpu", compute_type="int8", cpu_threads=2, download_root=root)
+                _model = WhisperModel(name, device="cpu", compute_type="int8", cpu_threads=os.cpu_count() or 2,
+                                      download_root=root)
                 logging.info("Whisper: модель %s готова", name)
             except Exception:
                 _failed = True

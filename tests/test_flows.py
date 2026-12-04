@@ -639,3 +639,17 @@ async def test_voice_disabled(tg, monkeypatch):
                   voice={"file_id": "v", "file_unique_id": "v", "duration": 2})
     await DP.feed_update(Bot("42:TEST", session=tg.session), Update(update_id=78, message=msg))
     assert "Голосовые пока не распознаю" in tg.session.texts()[-1]
+
+
+@pytest.mark.asyncio
+async def test_question_prefers_matching_geocoder_result(tg, forecast, recorded, monkeypatch):
+    kyiv, village = Place("Київ, Україна", 50.45, 30.52), Place("Києво-Олександрівське, Україна", 48.0, 35.0)
+    asked = []
+
+    async def find_cities(query):
+        asked.append(query)
+        return ([kyiv], True) if query == "Київ" else ([village], True) if query.startswith("Києв") else ([], False)
+
+    monkeypatch.setattr(core.client, "find_cities", find_cities, raising=False)
+    await tg.send("скільки градусів у Києві завтра?")
+    assert asked[0] == "Київ" and forecast[-1][0] == kyiv.name

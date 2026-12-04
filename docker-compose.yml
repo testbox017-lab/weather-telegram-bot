@@ -11,7 +11,7 @@ services:
       DATA_DIR: /data
     volumes:
       - ./data:/data
-      - whisper-models:/models   # модель Whisper для голосовых (~0.5 ГБ), не в data/ — не в бэкапах
+      - whisper-models:/models   # модель Whisper для голосовых (base ~150 МБ), не в data/ — не в бэкапах
     restart: unless-stopped
     logging:
       driver: json-file

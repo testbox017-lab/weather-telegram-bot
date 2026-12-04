@@ -284,16 +284,20 @@ async def question_place(user_id: int, asked: str) -> Place | None:
     own = ask.match_own(asked, core.saved.list(user_id) + core.last_places.recent(user_id))
     if own:
         return own
+    first = None  # ничего похожего по названию — тогда первое, что нашлось
     for variant in ask.place_variants(asked):
         try:
             places, _obvious = await core.client.find_cities(variant)
         except Exception:
             logging.exception("geocoding error")
             return None
-        if places:
-            fits = [p for p in places if ask.same_place_word(asked.split()[-1], core.short_name(p.name).split()[-1])]
-            return core.own_name(user_id, (fits or places)[0])
-    return None
+        word = variant.split()[-1]
+        fits = [p for p in places if ask.same_place_word(word, core.short_name(p.name).split()[-1])
+                or ask.same_place_word(asked.split()[-1], core.short_name(p.name).split()[-1])]
+        if fits:
+            return core.own_name(user_id, fits[0])
+        first = first or (places[0] if places else None)
+    return core.own_name(user_id, first) if first else None
 
 
 async def answer_question(m: Message, q: ask.Question) -> None:

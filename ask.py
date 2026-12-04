@@ -36,12 +36,12 @@ WEEKDAY_STEMS = [("понедельн", "понеділ", "monday"), ("втор�
                  ("четверг", "четвер", "thursday"), ("пятниц", "п'ятниц", "пятниц", "friday"),
                  ("суббот", "субот", "saturday"), ("воскресен", "неділ", "sunday")]
 
-MORNING, DAY, EVENING, NIGHT = "morning", "day", "evening", "night"
-PERIOD_HOURS = {MORNING: (6, 12), DAY: (12, 18), EVENING: (18, 23), NIGHT: (23, 30)}  # 30 = 06:00 следующих суток
+MORNING, DAY, EVENING, NIGHT, TONIGHT = "morning", "day", "evening", "night", "tonight"
+PERIOD_HOURS = {MORNING: (6, 12), DAY: (12, 18), EVENING: (18, 23), NIGHT: (23, 30), TONIGHT: (18, 30)}  # 30 = 06:00 следующих суток
 PERIOD_STEMS = {
     MORNING: ("утром", "утро", "зранку", "вранці", "уранці", "ранку", "ранок", "morning"),
     DAY: ("днем", "днём", "вдень", "удень", "обед", "обід", "afternoon", "daytime"),
-    EVENING: ("вечером", "вечер", "ввечері", "увечері", "вечір", "evening", "tonight"),
+    EVENING: ("вечером", "вечер", "ввечері", "увечері", "вечір", "evening"),
     NIGHT: ("ночью", "ночь", "вночі", "уночі", "ніч", "night", "overnight"),
 }
 
@@ -177,8 +177,8 @@ def parse(text: str) -> Question | None:
             q.day, kind = 2, "day"
         elif word in TODAY:
             q.day = 0 if q.day is None else q.day
-            if word == "tonight":
-                q.period = q.period or EVENING
+            if word == "tonight":  # вечер и ночь
+                q.period = q.period or TONIGHT
             kind = "day"
         elif word in TOMORROW:
             q.day, kind = 1, "day"
@@ -277,7 +277,7 @@ def resolve(q: Question, now: datetime) -> tuple[list[datetime], str]:
     if q.now and q.hours is None and q.period is None and not day:
         return [hour0], _("сейчас")
     if q.hours is None and q.period is None:
-        if day:  # «завтра» — весь день
+        if day is not None:  # «завтра», «в пятницу», «сегодня» — весь день (сегодня — с текущего часа)
             start, end = 6, 24
         else:
             return [hour0 + timedelta(hours=k) for k in range(12)], _("в ближайшие 12 часов")
@@ -298,7 +298,8 @@ def resolve(q: Question, now: datetime) -> tuple[list[datetime], str]:
         return hours, _("{day} в {h}", day=dw, h=f"{hours[0]:%H:%M}")
     if q.period and q.hours is None:
         label = {MORNING: _("{day} утром", day=dw), DAY: _("{day} днём", day=dw),
-                 EVENING: _("{day} вечером", day=dw), NIGHT: _("{day} ночью", day=dw)}[q.period]
+                 EVENING: _("{day} вечером", day=dw), NIGHT: _("{day} ночью", day=dw),
+                 TONIGHT: _("{day} вечером и ночью", day=dw)}[q.period]
         return hours, label
     if q.hours is None:
         return hours, dw
@@ -469,7 +470,12 @@ def place_variants(asked: str) -> list[str]:
     words = asked.split()
     last = words[-1]
     out = []
-    if len(last) > 4 and norm(last).endswith(LOCATIVE_ENDINGS):
+    low = norm(last)
+    if len(last) > 4 and low.endswith("ові"):  # украинский местный падеж: «Харкові» → «Харків»
+        out.append(" ".join(words[:-1] + [last[:-3] + "ів"]))
+    elif len(last) > 4 and low.endswith("єві"):  # «Києві» → «Київ»
+        out.append(" ".join(words[:-1] + [last[:-3] + "їв"]))
+    if len(last) > 4 and low.endswith(LOCATIVE_ENDINGS):
         out.append(" ".join(words[:-1] + [last[:-1]]))
     out.append(asked)
     return out

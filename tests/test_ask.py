@@ -144,3 +144,20 @@ def test_stt_clean_and_disabled(monkeypatch):
 def test_general_question_about_place_without_time():
     q = ask.parse("Какая погода в Москве?")
     assert q.topic == "general" and q.place == "Москве" and not ask.timed(q)
+
+
+def test_weekday_today_means_whole_rest_of_day():
+    q = ask.parse("скільки градусів у Бахмачі в п'ятницю?")  # сегодня пятница
+    hours, label = ask.resolve(q, datetime.fromisoformat(NOW))
+    assert label == "сегодня" and hours[0].hour == 15 and hours[-1].hour == 23
+
+
+def test_tonight_is_evening_and_night():
+    hours, label = ask.resolve(ask.parse("will it snow tonight?"), datetime.fromisoformat(NOW))
+    assert label == "сегодня вечером и ночью" and hours[0].hour == 18 and hours[-1].hour == 5
+
+
+def test_ukrainian_locative_places():
+    assert ask.place_variants("Києві")[0] == "Київ"
+    assert ask.place_variants("Харкові")[0] == "Харків"
+    assert not ask.same_place_word("Києві", "Києво-Олександрівське")
