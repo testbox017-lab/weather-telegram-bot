@@ -1,12 +1,12 @@
 """Климатическая норма «как обычно в этот день»: средние за 1991–2020 из архива Open-Meteo.
 
 Архив за 30 лет — тяжёлый запрос, поэтому нормы считаются один раз на место (сетка 0.1°)
-и хранятся в JSON-файле: на каждый день года средние макс./мин. температуры и доля дней
+и хранятся в bot.db (db.py): на каждый день года средние макс./мин. температуры и доля дней
 с осадками, по окну ±3 дня.
 """
 from __future__ import annotations
 
-import json
+import db
 import logging
 from datetime import date, timedelta
 from pathlib import Path
@@ -86,12 +86,11 @@ def norm_text(norm: dict | None, day: date, tmax: float | None = None, tmin: flo
 class Normals:
     def __init__(self, path: Path):
         self.path = Path(path)
+        self._kv = db.KV(self.path)
         self._data: dict[str, dict] = {}
         try:
-            raw = json.loads(self.path.read_text(encoding="utf-8"))
+            raw = self._kv.load()
             self._data = {k: v for k, v in raw.items() if isinstance(v, dict)}
-        except FileNotFoundError:
-            pass
         except Exception:
             logging.exception("не удалось прочитать %s", self.path)
 
@@ -101,9 +100,7 @@ class Normals:
     def put(self, lat: float, lon: float, norm: dict) -> None:
         self._data[place_key(lat, lon)] = norm
         try:
-            tmp = self.path.with_suffix(self.path.suffix + ".tmp")
-            tmp.write_text(json.dumps(self._data, separators=(",", ":")), encoding="utf-8")
-            tmp.replace(self.path)
+            self._kv.save(self._data)
         except Exception:
             logging.exception("не удалось сохранить %s", self.path)
 

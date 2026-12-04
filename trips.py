@@ -1,11 +1,11 @@
 """Поездки: город или маршрут из нескольких городов с датами → прогноз на каждый день и напоминание накануне.
 
-Без Telegram: разбор ввода («Львов 20.12–25.12», «Киев 20–22.12; Львов 22.12–25.12»), хранилище trips.json,
+Без Telegram: разбор ввода («Львов 20.12–25.12», «Киев 20–22.12; Львов 22.12–25.12»), хранилище trips (bot.db),
 текст прогноза по дням и что взять с собой. Даты — по Киеву (dates.LOCAL_TZ), как в /date.
 """
 from __future__ import annotations
 
-import json
+import db
 import logging
 import re
 from datetime import date, datetime, timedelta
@@ -179,25 +179,22 @@ def remind_due(trip: dict, now: datetime) -> bool:
 
 
 class Trips:
-    """user_id → [{id, legs: [{name, lat, lon, start, end}], reminded}] в JSON-файле."""
+    """user_id → [{id, legs: [{name, lat, lon, start, end}], reminded}] в bot.db (db.py)."""
 
     def __init__(self, path: Path):
         self.path = Path(path)
+        self._kv = db.KV(self.path)
         self._data: dict[str, list[dict]] = {}
         try:
-            raw = json.loads(self.path.read_text(encoding="utf-8"))
+            raw = self._kv.load()
             self._data = {str(k): [t for t in v if isinstance(t, dict) and t.get("legs") and "id" in t]
                           for k, v in raw.items() if isinstance(v, list)}
-        except FileNotFoundError:
-            pass
         except Exception:
             logging.exception("не удалось прочитать %s", self.path)
 
     def _save(self) -> None:
         try:
-            tmp = self.path.with_suffix(self.path.suffix + ".tmp")
-            tmp.write_text(json.dumps(self._data, ensure_ascii=False, indent=1), encoding="utf-8")
-            tmp.replace(self.path)
+            self._kv.save(self._data)
         except Exception:
             logging.exception("не удалось сохранить %s", self.path)
 

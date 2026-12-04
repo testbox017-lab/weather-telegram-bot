@@ -58,7 +58,7 @@ async def test_send_backup(tmp_path):
     fill(tmp_path)
     assert await send_backup(bot, 42, tmp_path, SUNDAY)
     chat, name, caption = bot.docs[0]
-    assert chat == 42 and name == "weather-bot-data-2026-11-29.zip" and "2 файлов" in caption
+    assert chat == 42 and name == "weather-bot-data-2026-11-29.zip" and "29.11.2026" in caption
 
 
 @pytest.mark.asyncio
@@ -83,3 +83,23 @@ async def test_loop_sends_once(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError):
         await databackup.backup_loop(bot, tmp_path)
     assert len(bot.docs) == 1 and last_sent(tmp_path) == "2026-11-29"
+
+
+def test_owner_and_zip_from_db(tmp_path):
+    from places import Favorites
+    from prefs import Prefs
+    from weather import Place
+
+    Favorites(tmp_path / "saved_places.json").add(42, Place("Бахмач", 51.18, 32.83))
+    Prefs(tmp_path / "prefs.json").set(7, "lang", "en")  # язык есть у любого, кто написал, — не считается
+    (tmp_path / "heartbeat.json").write_text("{}", encoding="utf-8")
+    assert owner(tmp_path, {}) == 42
+    blob, n = make_zip(tmp_path)
+    z = zipfile.ZipFile(io.BytesIO(blob))
+    assert n == 1 and sorted(z.namelist()) == ["bot.db", "json/prefs.json", "json/saved_places.json"]
+    assert json.loads(z.read("json/saved_places.json"))["42"][0]["name"] == "Бахмач"
+    import sqlite3
+
+    copy = tmp_path / "copy.db"
+    copy.write_bytes(z.read("bot.db"))
+    assert sqlite3.connect(copy).execute("SELECT count(*) FROM kv WHERE store = 'saved_places'").fetchone() == (1,)

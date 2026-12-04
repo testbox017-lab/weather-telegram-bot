@@ -119,15 +119,16 @@ ssh root@<SERVER_IP> "cd /opt/weather-bot && tar -xf /tmp/bot.tar && docker comp
 
 ## Перенос данных пользователей с Windows (необязательно)
 
-Чтобы бот на сервере помнил последние места и «Мои места», скопируйте файлы с Windows
-(из папки бота) на сервер:
+Все данные бота — в одном файле `bot.db` (SQLite) в папке данных. Остановите бота на обеих машинах
+и скопируйте файл с Windows (из папки бота) на сервер:
 
 ```bash
-scp last_places.json saved_places.json user@IP_сервера:/opt/weather-bot/data/   # для Docker
+scp bot.db user@IP_сервера:/opt/weather-bot/data/   # для Docker
 ```
 
 Для способа B — в `/opt/weather-bot/` (или в папку из `DATA_DIR` в `.env`), затем
-`sudo chown weatherbot:weatherbot` на эти файлы.
+`sudo chown weatherbot:weatherbot` на этот файл. Старые `*.json` от прежних версий тоже можно положить
+в пустую папку данных — при первом запуске бот сам перенесёт их в `bot.db`.
 
 
 ## Автодеплой из GitHub Actions

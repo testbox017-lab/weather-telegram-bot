@@ -27,6 +27,7 @@ from normals import Normals, norm_text
 from places import FAV_LIMIT, Favorites, LastPlaces, build_cb, coords_name, parse_coords
 from prefs import Prefs, current_user, model_label
 from review import ForecastLog
+from stats import Usage
 from subs import SUB_LIMIT, Subscriptions
 from trips import Trips
 from weather import Place, WeatherClient, format_forecast
@@ -56,6 +57,7 @@ normals = Normals(DATA_DIR / "normals.json")
 prefs = Prefs(DATA_DIR / "prefs.json")
 forecast_log = ForecastLog(DATA_DIR / "forecast_log.json")
 trips = Trips(DATA_DIR / "trips.json")
+usage = Usage(DATA_DIR)  # статистика для /stats; все данные — в DATA_DIR/bot.db (db.py)
 i18n.lang_hook = lambda: prefs.current()["lang"]  # язык ответов — из настроек текущего пользователя
 PlaceAction = Callable[[Message, Place], Awaitable[None]]
 choices: dict[int, tuple[int, list[Place], PlaceAction]] = {}  # выбор среди одноимённых городов
@@ -214,8 +216,8 @@ class Input(StatesGroup):
     trip = State()      # город (или маршрут) и даты поездки; место из данных состояния, если уже известно
 
 
-MENU_BUTTONS = tuple(v for b in (BTN_GEO, BTN_NOW, BTN_WEEK, BTN_HELP, BTN_PLACES, BTN_DATE, BTN_SUBS, BTN_PING,
-                                 BTN_ALERTS, BTN_SETTINGS) for v in sorted(variants(b)))  # на всех языках
+MENU_KEYS = (BTN_GEO, BTN_NOW, BTN_WEEK, BTN_HELP, BTN_PLACES, BTN_DATE, BTN_SUBS, BTN_PING, BTN_ALERTS, BTN_SETTINGS)
+MENU_BUTTONS = tuple(v for b in MENU_KEYS for v in sorted(variants(b)))  # на всех языках
 # Текст, который считается ответом на вопрос бота: не команда и не кнопка меню
 INPUT_TEXT = F.text & ~F.text.startswith("/") & ~F.text.in_(MENU_BUTTONS)
 KEEP_INPUT = {"keep_input": True}  # флаг обработчиков ввода: состояние они ведут сами

@@ -14,9 +14,11 @@ from aiogram.types import BotCommandScopeChat, CallbackQuery, InlineKeyboardButt
 
 import core
 import databackup
+import db
 import geomag
 import health
 import owm
+import stats
 from alerts import ALERT_LIMIT, CHECK_EVERY, KINDS, Alerts, check_all
 from core import (BTN_ALERTS, BTN_PING, BTN_SETTINGS, NO_PLACE, alerts, keyboard, last_places, menu, place_name, prefs,
                   subs, with_place)
@@ -395,6 +397,28 @@ async def backup_cmd(m: Message):
     except Exception:
         logging.exception("backup error")
         await m.answer(_("Не удалось собрать бэкап, попробуйте позже 🙏"))
+
+
+@router.message(Command("stats"))
+async def stats_cmd(m: Message):
+    """Статистика использования — только владельцу бота."""
+    if databackup.owner(core.DATA_DIR) != m.chat.id:
+        await m.answer(_("Эта команда только для владельца бота"))
+        return
+    try:
+        def count(store) -> int:
+            return sum(len(v) if isinstance(v, list) else 1 for v in store._data.values())
+
+        stored = {"places": count(core.saved), "subs": count(core.subs), "alerts": count(core.alerts),
+                  "trips": count(core.trips), "prefs": len(core.prefs._data)}
+        client = getattr(core, "client", None)
+        api = dict(client.cache.stats) if client is not None and hasattr(client, "cache") else {}
+        path = db.db_path(core.DATA_DIR)
+        size = path.stat().st_size if path.exists() else None
+        await m.answer(stats.format_stats(core.usage.summary(), m.chat.id, stored, api, size))
+    except Exception:
+        logging.exception("stats error")
+        await m.answer(_("Не удалось собрать статистику, попробуйте позже 🙏"))
 
 
 @router.message(menu(BTN_PING))

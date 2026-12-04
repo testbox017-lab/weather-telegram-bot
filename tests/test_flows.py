@@ -653,3 +653,21 @@ async def test_question_prefers_matching_geocoder_result(tg, forecast, recorded,
     monkeypatch.setattr(core.client, "find_cities", find_cities, raising=False)
     await tg.send("скільки градусів у Києві завтра?")
     assert asked[0] == "Київ" and forecast[-1][0] == kyiv.name
+
+
+@pytest.mark.asyncio
+async def test_stats_counts_and_owner_only(tg, recorded, monkeypatch, tmp_path):
+    import stats
+
+    monkeypatch.setattr(core, "usage", stats.Usage(tmp_path))
+    monkeypatch.setenv("ADMIN_CHAT_ID", str(UID))
+    await tg.send("Бахмач")
+    await tg.send("/weather")
+    await tg.press("hr:51.180:32.830")
+    await tg.send("/stats")
+    text = tg.session.texts()[-1]
+    assert "Статистика бота" in text and "сегодня 4" in text and "город или координаты текстом — 1" in text
+    assert "/weather — 1" in text and "кнопка: ⏱ по часам — 1" in text and f"{UID} (вы)" in text
+    monkeypatch.setenv("ADMIN_CHAT_ID", "1")
+    await tg.send("/stats")
+    assert tg.session.texts()[-1] == "Эта команда только для владельца бота"

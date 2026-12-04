@@ -191,3 +191,20 @@ def test_no_chat_found_sends_nothing(box):
     assert box.run() == []
     (box.w / "app" / ".env").write_text("BOT_TOKEN=123:abc\nADMIN_CHAT_ID=4242\n")
     assert len(box.run()) == 1
+
+
+def test_chat_found_in_bot_db(box):
+    """После переезда в SQLite (db.py) пользователи ищутся в bot.db."""
+    from places import Favorites, LastPlaces
+    from weather import Place
+
+    data = box.w / "app" / "data"
+    Favorites(data / "saved_places.json")  # saved_places.json переезжает в bot.db
+    assert not (data / "saved_places.json").exists() and (data / "bot.db").exists()
+    box.container("exited", 0)
+    assert len(box.run()) == 1
+    box.container("running", 0)
+    box.run()
+    LastPlaces(data / "last_places.json").set(1, Place("A", 1, 2))  # второй пользователь — неясно, кому
+    box.container("exited", 0)
+    assert box.run() == []

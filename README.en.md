@@ -34,7 +34,10 @@ Python 3.10+, aiogram 3, aiohttp, matplotlib. Runs in Docker or under systemd.
 - **Garden**: `/dacha [place]` or "🏡 Garden": frost for 7 days (air and ground), precipitation for the past and next week, evapotranspiration, soil moisture and temperature, and watering advice.
 - **Sun and moon**: dawn, solar noon, dusk (civil twilight), dew point, and hints about stuffiness, fog and black ice.
 - **Pressure and geomagnetic storms**: the forecast shows the pressure trend ("falling, −6 mm in 12 h") and the Kp index from NOAA SWPC (free, no key). Alerts for a pressure change of 7 mmHg+ in 24 h and for a geomagnetic storm (Kp 5+, G1 and up).
-- **Backup to Telegram**: every Sunday the bot sends its owner (`ADMIN_CHAT_ID` or the only user) a zip of the data JSON files, an off-server copy. `/backup` sends one now.
+- **Backup to Telegram**: every Sunday the bot sends its owner (`ADMIN_CHAT_ID` or the only user) a zip with the `bot.db` database (plus the same data as text in `json/`), an off-server copy. `/backup` sends one now.
+- **SQLite storage**: places, schedules, alerts, settings, climate normals, the forecast log and pending questions live in one `bot.db` file in the data folder (`db.py`). On the first start of this version the old `*.json` files are imported automatically and renamed to `*.json.migrated`.
+- **Request cache**: the same weather API request within 5 minutes (geocoding: a day, archive: 6 h, air: 15 min) is answered from memory.
+- **Usage statistics**: `/stats` (owner only) — users and requests today, over 7 and 30 days, per day, most used commands and buttons, API requests and cache hit rate, database size. Only the kind of action is counted, never the message text.
 - **Health check**: `/ping` shows the bot's server, Telegram API and Open-Meteo response times. For Docker, the bot writes `heartbeat.json` every minute and `HEALTHCHECK` marks the container `unhealthy` if the scheduler or Telegram stalls.
 
 ## Running

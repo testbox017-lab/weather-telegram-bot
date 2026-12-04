@@ -16,6 +16,7 @@ import i18n
 import databackup
 import fsmstore
 import health
+import stats
 import stt
 from core import CurrentUserMiddleware, ResetInputMiddleware
 from handlers import dates, extras, places, settings, subs, trips, weather
@@ -28,9 +29,12 @@ ROUTERS = (places.router, dates.router, subs.router, settings.router, extras.rou
 
 
 def build_dispatcher() -> Dispatcher:
-    """Диспетчер с роутерами; ожидание ввода хранится в fsm.json и переживает перезапуск."""
-    dp = Dispatcher(storage=fsmstore.JsonFileStorage(core.DATA_DIR / "fsm.json"))
+    """Диспетчер с роутерами; ожидание ввода хранится в bot.db и переживает перезапуск."""
+    dp = Dispatcher(storage=fsmstore.DbStorage(core.DATA_DIR / "fsm.json"))
     dp.update.outer_middleware(CurrentUserMiddleware())
+    counter = stats.UsageMiddleware(lambda: core.usage)  # /stats
+    dp.message.outer_middleware(counter)
+    dp.callback_query.outer_middleware(counter)
     dp.message.middleware(ResetInputMiddleware())
     dp.include_routers(*ROUTERS)
     return dp
