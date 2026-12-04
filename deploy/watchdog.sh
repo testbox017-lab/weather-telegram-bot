@@ -45,10 +45,19 @@ TOKEN=$(env_value BOT_TOKEN)
 CHAT=$(env_value ADMIN_CHAT_ID)
 if [ -z "$CHAT" ]; then  # личный бот: единственный пользователь из файлов данных
   CHAT=$(python3 - "$APP/data" <<'PY' 2>/dev/null
-import json, sys
+import json, sqlite3, sys
 from pathlib import Path
 ids = set()
-for name in ("saved_places.json", "last_places.json", "subscriptions.json", "alerts.json"):
+stores = ("saved_places", "last_places", "subscriptions", "alerts", "trips")
+db = Path(sys.argv[1]) / "bot.db"
+if db.exists():  # данные в SQLite (db.py)
+    try:
+        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        ids |= {k for (k,) in con.execute("SELECT DISTINCT key FROM kv WHERE store IN (?,?,?,?,?)", stores)
+                if k.lstrip("-").isdigit()}
+    except Exception:
+        pass
+for name in (s + ".json" for s in stores):  # ещё не перенесённые
     try:
         ids |= {k for k in json.loads((Path(sys.argv[1]) / name).read_text(encoding="utf-8")) if k.lstrip("-").isdigit()}
     except Exception:

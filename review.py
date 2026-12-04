@@ -5,7 +5,7 @@
 """
 from __future__ import annotations
 
-import json
+import db
 import logging
 from datetime import date, timedelta
 from pathlib import Path
@@ -24,24 +24,21 @@ def key(lat: float, lon: float) -> str:
 
 class ForecastLog:
     """«широта,долгота» → {"name", "made": дата последней записи, "days": {дата: {tmax, tmin, prec}}}
-    плюс "_sent": {user_id: дата последних отправленных итогов недели}. Хранится в JSON-файле."""
+    плюс "_sent": {user_id: дата последних отправленных итогов недели}. Хранится в bot.db (db.py)."""
 
     def __init__(self, path: Path):
         self.path = Path(path)
+        self._kv = db.KV(self.path)
         self._data: dict = {}
         try:
-            raw = json.loads(self.path.read_text(encoding="utf-8"))
+            raw = self._kv.load()
             self._data = raw if isinstance(raw, dict) else {}
-        except FileNotFoundError:
-            pass
         except Exception:
             logging.exception("не удалось прочитать %s", self.path)
 
     def _save(self) -> None:
         try:
-            tmp = self.path.with_suffix(self.path.suffix + ".tmp")
-            tmp.write_text(json.dumps(self._data, ensure_ascii=False, indent=1), encoding="utf-8")
-            tmp.replace(self.path)
+            self._kv.save(self._data)
         except Exception:
             logging.exception("не удалось сохранить %s", self.path)
 

@@ -1,4 +1,7 @@
-"""Бэкап данных в Telegram: раз в неделю бот присылает владельцу zip с JSON-файлами из DATA_DIR.
+"""Бэкап данных в Telegram: раз в неделю бот присылает владельцу zip с данными из DATA_DIR.
+
+В архиве: bot.db (согласованная копия базы, db.snapshot), ещё не перенесённые в базу *.json и папка json/ —
+те же данные из базы читаемым текстом (для восстановления не нужна, только чтобы посмотреть).
 
 Копии на сервере (weather-bot-backup) лежат на том же VPS; эта — вне его, на случай, если сервер пропадёт.
 Кому — ADMIN_CHAT_ID из .env, иначе единственный пользователь бота (как у сторожа). /backup — прислать сейчас.
@@ -14,13 +17,15 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
+import db
 from i18n import _
 
 WEEKDAY, FROM_UTC = 6, 9          # воскресенье с 09:00 UTC (11:00 по Киеву зимой)
 STATE_FILE = "backup_sent.json"   # когда последний раз отправляли
 SKIP = {"heartbeat.json", "fsm.json", STATE_FILE}
 # prefs.json не считаем: туда попадает любой, кто хоть раз написал боту (язык из Telegram)
-USER_FILES = ("saved_places.json", "last_places.json", "subscriptions.json", "alerts.json")
+USER_FILES = ("saved_places.json", "last_places.json", "subscriptions.json", "alerts.json", "trips.json")
+USER_STORES = tuple(name.removesuffix(".json") for name in USER_FILES)
 CHECK_EVERY = 1800
 
 
@@ -30,8 +35,12 @@ def owner(data_dir: Path, env: dict | None = None) -> int | None:
     admin = (env.get("ADMIN_CHAT_ID") or "").strip()
     if admin.lstrip("-").isdigit():
         return int(admin)
-    ids: set[str] = set()
-    for name in USER_FILES:
+    try:
+        ids = {k for k in db.keys(data_dir, USER_STORES) if k.lstrip("-").isdigit()}
+    except Exception:
+        logging.exception("backup: не удалось прочитать %s", db.DB_NAME)
+        ids = set()
+    for name in USER_FILES:  # ещё не перенесённые в базу
         try:
             ids |= {k for k in json.loads((data_dir / name).read_text(encoding="utf-8")) if k.lstrip("-").isdigit()}
         except Exception:
@@ -40,9 +49,16 @@ def owner(data_dir: Path, env: dict | None = None) -> int | None:
 
 
 def make_zip(data_dir: Path) -> tuple[bytes, int]:
-    """zip со всеми *.json из data_dir (кроме служебных). Возвращает (байты, сколько файлов)."""
+    """zip с bot.db и оставшимися *.json из data_dir (кроме служебных) + json/ — содержимое базы текстом.
+    Возвращает (байты, сколько файлов нужно для восстановления)."""
     buf, n = io.BytesIO(), 0
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        snap = db.snapshot(data_dir)
+        if snap is not None:
+            z.writestr(db.DB_NAME, snap)
+            n += 1
+            for store, rows in db.export(data_dir).items():
+                z.writestr(f"json/{store}.json", json.dumps(rows, ensure_ascii=False, indent=1))
         for f in sorted(data_dir.glob("*.json")):
             if f.name in SKIP or not f.is_file():
                 continue
@@ -76,8 +92,9 @@ async def send_backup(bot, chat_id: int, data_dir: Path, now: datetime) -> bool:
     blob, n = make_zip(data_dir)
     if not n:
         return False
-    caption = _("💾 Бэкап данных бота за {d:%d.%m.%Y}: {n} файлов. Чтобы восстановить, распакуйте архив "
-                "в папку данных (на сервере /opt/weather-bot/data) и перезапустите бота.", d=now, n=n)
+    caption = _("💾 Бэкап данных бота за {d:%d.%m.%Y} (база bot.db). Чтобы восстановить, остановите бота, "
+                "распакуйте архив в папку данных (на сервере /opt/weather-bot/data) и запустите снова. "
+                "В папке json/ — те же данные текстом.", d=now)
     await bot.send_document(chat_id, BufferedInputFile(blob, f"weather-bot-data-{now:%Y-%m-%d}.zip"),
                             caption=caption, disable_notification=True)
     return True

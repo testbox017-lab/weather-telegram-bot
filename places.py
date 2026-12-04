@@ -1,9 +1,9 @@
 ﻿"""Память о последнем месте пользователя и данные для inline-кнопок."""
-import json
 import re
 import logging
 from pathlib import Path
 
+import db
 from i18n import N_, _
 from weather import Place
 
@@ -11,28 +11,25 @@ DEFAULT_NAME = N_("Выбранное место")  # переводится п�
 
 
 class LastPlaces:
-    """Последнее место (name, lat, lon) каждого пользователя, хранится в JSON-файле."""
+    """Последнее место (name, lat, lon) каждого пользователя, хранится в bot.db (db.py)."""
 
     def __init__(self, path: Path):
         self.path = Path(path)
+        self._kv = db.KV(self.path)
         self._data: dict[str, dict] = {}
         self.load()
 
     def load(self) -> None:
         try:
-            raw = json.loads(self.path.read_text(encoding="utf-8"))
+            raw = self._kv.load()
             self._data = {str(k): v for k, v in raw.items()
                           if isinstance(v, dict) and {"name", "lat", "lon"} <= v.keys()}
-        except FileNotFoundError:
-            self._data = {}
         except Exception:
             logging.exception("не удалось прочитать %s", self.path)
             self._data = {}
 
     def save(self) -> None:
-        tmp = self.path.with_suffix(self.path.suffix + ".tmp")
-        tmp.write_text(json.dumps(self._data, ensure_ascii=False, indent=1), encoding="utf-8")
-        tmp.replace(self.path)
+        self._kv.save(self._data)
 
     def get(self, user_id: int) -> Place | None:
         v = self._data.get(str(user_id))
@@ -119,28 +116,25 @@ def coords_name(lat: float, lon: float) -> str:
 
 
 class Favorites:
-    """Избранные места пользователя (до FAV_LIMIT штук), хранятся в JSON-файле."""
+    """Избранные места пользователя (до FAV_LIMIT штук), хранятся в bot.db (db.py)."""
 
     def __init__(self, path: Path):
         self.path = Path(path)
+        self._kv = db.KV(self.path)
         self._data: dict[str, list[dict]] = {}
         self.load()
 
     def load(self) -> None:
         try:
-            raw = json.loads(self.path.read_text(encoding="utf-8"))
+            raw = self._kv.load()
             self._data = {str(k): [p for p in v if isinstance(p, dict) and {"name", "lat", "lon"} <= p.keys()]
                           for k, v in raw.items() if isinstance(v, list)}
-        except FileNotFoundError:
-            self._data = {}
         except Exception:
             logging.exception("не удалось прочитать %s", self.path)
             self._data = {}
 
     def save(self) -> None:
-        tmp = self.path.with_suffix(self.path.suffix + ".tmp")
-        tmp.write_text(json.dumps(self._data, ensure_ascii=False, indent=1), encoding="utf-8")
-        tmp.replace(self.path)
+        self._kv.save(self._data)
 
     def list(self, user_id: int) -> list[Place]:
         return [Place(p["name"], float(p["lat"]), float(p["lon"])) for p in self._data.get(str(user_id), [])]

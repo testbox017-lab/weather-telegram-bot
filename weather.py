@@ -32,6 +32,72 @@ def describe(code: int) -> str:
     return f"{emoji} {_(text)}"
 
 
+# Кэш ответов API (в памяти, на время работы бота): одно и то же место в течение нескольких минут
+# не запрашивается заново — сводка, кнопки «Неделя»/«По часам», рассылки и предупреждения для одного места.
+CACHE_TTL = 300          # прогноз и всё прочее: 5 минут (Open-Meteo обновляет «сейчас» раз в 15 минут)
+CACHE_TTL_BY_HOST = {
+    "geocoding-api.open-meteo.com": 24 * 3600,   # поиск городов
+    "nominatim.openstreetmap.org": 24 * 3600,
+    "archive-api.open-meteo.com": 6 * 3600,       # архив за прошлые даты почти не меняется
+    "air-quality-api.open-meteo.com": 900,
+}
+CACHE_MAX = 200          # записей; самые старые вытесняются
+
+
+def cache_ttl(url: str) -> float:
+    from urllib.parse import urlsplit
+
+    return CACHE_TTL_BY_HOST.get(urlsplit(url).hostname or "", CACHE_TTL)
+
+
+class ResponseCache:
+    """url + параметры → JSON-ответ до истечения срока. Отдаёт копию: вызывающие меняют данные на месте."""
+
+    def __init__(self, max_items: int = CACHE_MAX, clock=None):
+        import time
+        from collections import Counter, OrderedDict
+
+        self.max_items = max_items
+        self.clock = clock or time.monotonic
+        self._items: "OrderedDict[tuple, tuple[float, str]]" = OrderedDict()
+        self.stats: Counter = Counter()  # requests — запросы в сеть, hits — ответы из кэша, errors — сбои
+
+    @staticmethod
+    def key(url: str, params: dict | None) -> tuple:
+        return url, tuple(sorted((str(k), str(v)) for k, v in (params or {}).items()))
+
+    def get(self, key: tuple):
+        import json
+
+        item = self._items.get(key)
+        if item is None:
+            return None
+        expires, text = item
+        if self.clock() >= expires:
+            del self._items[key]
+            return None
+        self.stats["hits"] += 1
+        return json.loads(text)
+
+    def put(self, key: tuple, data, ttl: float) -> None:
+        import json
+
+        try:
+            text = json.dumps(data, ensure_ascii=False)
+        except (TypeError, ValueError):
+            return
+        self._items[key] = (self.clock() + ttl, text)
+        self._items.move_to_end(key)
+        while len(self._items) > self.max_items:
+            self._items.popitem(last=False)
+
+    def clear(self) -> None:
+        self._items.clear()
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+
 @dataclass
 class Place:
     name: str
@@ -51,17 +117,36 @@ class WeatherClient:
 
     retry_delays = (1.0, 3.0)  # повторы при временных сбоях Open-Meteo (5xx, таймаут, обрыв связи)
 
-    async def _get(self, url: str, params: dict, timeout: float = 10, headers: dict | None = None) -> dict:
+    @property
+    def cache(self) -> "ResponseCache":
+        if getattr(self, "_cache", None) is None:
+            self._cache = ResponseCache()
+        return self._cache
+
+    async def _get(self, url: str, params: dict, timeout: float = 10, headers: dict | None = None,
+                   ttl: float | None = None) -> dict:
+        """GET → JSON. Одинаковый запрос в течение ttl секунд (по умолчанию — cache_ttl(url)) берётся из кэша."""
+        ttl = cache_ttl(url) if ttl is None else ttl
+        key = self.cache.key(url, params)
+        if ttl > 0:
+            hit = self.cache.get(key)
+            if hit is not None:
+                return hit
+        self.cache.stats["requests"] += 1
         for attempt in range(len(self.retry_delays) + 1):
             try:
                 extra = {"headers": headers} if headers else {}
                 async with self.session.get(url, params=params, timeout=aiohttp.ClientTimeout(total=timeout),
                                             **extra) as r:
                     r.raise_for_status()
-                    return await r.json()
+                    data = await r.json()
+                    if ttl > 0:
+                        self.cache.put(key, data, ttl)
+                    return data
             except (aiohttp.ClientResponseError, aiohttp.ClientConnectionError, asyncio.TimeoutError) as e:
                 temporary = not isinstance(e, aiohttp.ClientResponseError) or e.status >= 500 or e.status == 429
                 if not temporary or attempt == len(self.retry_delays):
+                    self.cache.stats["errors"] += 1
                     raise
                 await asyncio.sleep(self.retry_delays[attempt])
 
@@ -297,7 +382,7 @@ class WeatherClient:
             "latitude": lat, "longitude": lon, "timezone": "auto",
             "start_date": f"{from_year}-01-01", "end_date": f"{to_year}-12-31",
             "daily": "temperature_2m_max,temperature_2m_min,precipitation_sum",
-        }, timeout=60)
+        }, timeout=60, ttl=0)  # огромный ответ, а норма и так хранится в базе (normals.py)
         return data.get("daily") or {}
 
     async def timezone(self, place: Place) -> str:

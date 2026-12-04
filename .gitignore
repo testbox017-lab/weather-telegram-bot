@@ -21,3 +21,6 @@ heartbeat.json
 heartbeat.tmp
 fsm.json
 backup_sent.json
+bot.db
+bot.db-journal
+*.json.migrated

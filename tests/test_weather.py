@@ -145,3 +145,65 @@ async def test_osm_retries_without_kind_word():
     assert [c.calls[i][1]["q"] for i in (1, 2)] == ["озеро Свитязь", "Свитязь"]
     assert not obvious and [p.name for p in places] == ["озеро Свитязь (озеро), Гродненская область, Беларусь",
                                                        "Свитязь (озеро), Волынская область, Украина"]
+
+
+class CountingSession:
+    def __init__(self):
+        self.calls = 0
+
+    def get(self, url, params=None, timeout=None, **kw):
+        self.calls += 1
+        return FakeResponse(200, {"n": self.calls, "list": [1]})
+
+
+@pytest.mark.asyncio
+async def test_cache_same_request_within_ttl():
+    from weather import ResponseCache
+
+    s = CountingSession()
+    c = WeatherClient(s)
+    now = [0.0]
+    c._cache = ResponseCache(clock=lambda: now[0])
+    first = await c._get("https://api.open-meteo.com/v1/forecast", {"latitude": 1, "longitude": 2})
+    first["list"].append(2)  # вызывающий меняет ответ — кэш от этого не портится
+    again = await c._get("https://api.open-meteo.com/v1/forecast", {"longitude": 2, "latitude": 1})
+    assert s.calls == 1 and again == {"n": 1, "list": [1]}
+    await c._get("https://api.open-meteo.com/v1/forecast", {"latitude": 1, "longitude": 3})  # другое место
+    assert s.calls == 2
+    now[0] = 301  # 5 минут прошло
+    assert (await c._get("https://api.open-meteo.com/v1/forecast", {"latitude": 1, "longitude": 2}))["n"] == 3
+    assert c.cache.stats == {"requests": 3, "hits": 1}
+
+
+@pytest.mark.asyncio
+async def test_cache_ttl_by_host_and_off():
+    from weather import ResponseCache, cache_ttl
+
+    assert cache_ttl("https://geocoding-api.open-meteo.com/v1/search") == 24 * 3600
+    assert cache_ttl("https://api.open-meteo.com/v1/forecast") == 300
+    s = CountingSession()
+    c = WeatherClient(s)
+    c._cache = ResponseCache()
+    await c._get("u", {}, ttl=0)
+    await c._get("u", {}, ttl=0)
+    assert s.calls == 2 and len(c.cache) == 0
+
+
+def test_cache_evicts_oldest():
+    from weather import ResponseCache
+
+    cache = ResponseCache(max_items=2)
+    for i in range(3):
+        cache.put(("u", (("i", str(i)),)), {"i": i}, 60)
+    assert len(cache) == 2 and cache.get(("u", (("i", "0"),))) is None and cache.get(("u", (("i", "2"),))) == {"i": 2}
+
+
+@pytest.mark.asyncio
+async def test_errors_are_not_cached():
+    s = FakeSession([400, 200])
+    c = WeatherClient(s)
+    c.retry_delays = (0, 0)
+    import aiohttp
+    with pytest.raises(aiohttp.ClientResponseError):
+        await c._get("u", {})
+    assert await c._get("u", {}) == {"ok": True} and c.cache.stats["errors"] == 1

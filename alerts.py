@@ -5,7 +5,7 @@
 """
 from __future__ import annotations
 
-import json
+import db
 import logging
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -221,17 +221,16 @@ def quiet(data: dict) -> bool:
 
 
 class Alerts:
-    """user_id → [{id, name, lat, lon, kinds: [...], sent: {ключ: время UTC}}]; хранится в JSON-файле."""
+    """user_id → [{id, name, lat, lon, kinds: [...], sent: {ключ: время UTC}}]; хранится в bot.db (db.py)."""
 
     def __init__(self, path: Path):
         self.path = Path(path)
+        self._kv = db.KV(self.path)
         self._data: dict[str, list[dict]] = {}
         try:
-            raw = json.loads(self.path.read_text(encoding="utf-8"))
+            raw = self._kv.load()
             self._data = {str(k): [a for a in v if isinstance(a, dict) and {"id", "lat", "lon"} <= a.keys()]
                           for k, v in raw.items() if isinstance(v, list)}
-        except FileNotFoundError:
-            pass
         except Exception:
             logging.exception("не удалось прочитать %s", self.path)
         if self._add_new_kinds():
@@ -253,9 +252,7 @@ class Alerts:
 
     def _save(self) -> None:
         try:
-            tmp = self.path.with_suffix(self.path.suffix + ".tmp")
-            tmp.write_text(json.dumps(self._data, ensure_ascii=False, indent=1), encoding="utf-8")
-            tmp.replace(self.path)
+            self._kv.save(self._data)
         except Exception:
             logging.exception("не удалось сохранить %s", self.path)
 

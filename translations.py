@@ -334,12 +334,15 @@ T.update({
         "🔄 Today's forecast has changed: last evening it was {old}, now {new}"),
 
     # ---------- Бэкап данных (databackup.py) ----------
-    "💾 Бэкап данных бота за {d:%d.%m.%Y}: {n} файлов. Чтобы восстановить, распакуйте архив "
-    "в папку данных (на сервере /opt/weather-bot/data) и перезапустите бота.": (
-        "💾 Бекап даних бота за {d:%d.%m.%Y}: {n} файлів. Щоб відновити, розпакуйте архів "
-        "у папку даних (на сервері /opt/weather-bot/data) і перезапустіть бота.",
-        "💾 Bot data backup for {d:%d.%m.%Y}: {n} files. To restore, unzip the archive "
-        "into the data folder (/opt/weather-bot/data on the server) and restart the bot."),
+    "💾 Бэкап данных бота за {d:%d.%m.%Y} (база bot.db). Чтобы восстановить, остановите бота, "
+    "распакуйте архив в папку данных (на сервере /opt/weather-bot/data) и запустите снова. "
+    "В папке json/ — те же данные текстом.": (
+        "💾 Бекап даних бота за {d:%d.%m.%Y} (база bot.db). Щоб відновити, зупиніть бота, "
+        "розпакуйте архів у папку даних (на сервері /opt/weather-bot/data) і запустіть знову. "
+        "У папці json/ — ті самі дані текстом.",
+        "💾 Bot data backup for {d:%d.%m.%Y} (bot.db database). To restore, stop the bot, "
+        "unzip the archive into the data folder (/opt/weather-bot/data on the server) and start it again. "
+        "The json/ folder holds the same data as text."),
     "Эта команда только для владельца бота": ("Ця команда лише для власника бота", "This command is for the bot owner only"),
     "Данных для бэкапа пока нет": ("Даних для бекапу поки немає", "No data to back up yet"),
     "Не удалось собрать бэкап, попробуйте позже 🙏": ("Не вдалося зібрати бекап, спробуйте пізніше 🙏",
@@ -1007,6 +1010,59 @@ T.update({
     "Фактическая погода — по данным Open-Meteo (модели с учётом наблюдений).": (
         "Фактична погода — за даними Open-Meteo (моделі з урахуванням спостережень).",
         "Actual weather is from Open-Meteo (models adjusted to observations)."),
+})
+
+# ---------- Статистика (/stats, stats.py) ----------
+T.update({
+    "Не удалось собрать статистику, попробуйте позже 🙏": ("Не вдалося зібрати статистику, спробуйте пізніше 🙏",
+                                                         "Couldn't collect the statistics, please try later 🙏"),
+    "город или координаты текстом": ("місто або координати текстом", "city or coordinates as text"),
+    "геолокация": ("геолокація", "location"),
+    "кнопка: погода в месте": ("кнопка: погода в місці", "button: weather for a place"),
+    "кнопка: 🔄 обновить": ("кнопка: 🔄 оновити", "button: 🔄 refresh"),
+    "кнопка: ⏱ по часам": ("кнопка: ⏱ по годинах", "button: ⏱ hourly"),
+    "кнопка: выбор города": ("кнопка: вибір міста", "button: city choice"),
+    "кнопки: мои места": ("кнопки: мої місця", "buttons: my places"),
+    "кнопки: рассылки": ("кнопки: розсилки", "buttons: subscriptions"),
+    "кнопки: предупреждения": ("кнопки: попередження", "buttons: alerts"),
+    "кнопки: настройки": ("кнопки: налаштування", "buttons: settings"),
+    "кнопка: радар": ("кнопка: радар", "button: radar"),
+    "кнопка: модели": ("кнопка: моделі", "button: models"),
+    "кнопка: итоги недели": ("кнопка: підсумки тижня", "button: weekly review"),
+    "кнопка: воздух": ("кнопка: повітря", "button: air"),
+    "кнопка: выходные": ("кнопка: вихідні", "button: weekend"),
+    "кнопка: таблица": ("кнопка: таблиця", "button: table"),
+    "кнопки: дата и календарь": ("кнопки: дата і календар", "buttons: date and calendar"),
+    "кнопка: связь": ("кнопка: зв'язок", "button: ping"),
+    "кнопка: дача": ("кнопка: дача", "button: garden"),
+    "кнопки: поездки": ("кнопки: поїздки", "buttons: trips"),
+    "другие кнопки": ("інші кнопки", "other buttons"),
+    "{n} КБ": ("{n} КБ", "{n} KB"),
+    "{n:.1f} МБ": ("{n:.1f} МБ", "{n:.1f} MB"),
+    "📊 <b>Статистика бота</b>": ("📊 <b>Статистика бота</b>", "📊 <b>Bot statistics</b>"),
+    "Считается с {d:%d.%m.%Y}": ("Рахується з {d:%d.%m.%Y}", "Counted since {d:%d.%m.%Y}"),
+    "👤 Пользователи: сегодня {t}, за 7 дней {w}, за 30 дней {m}, всего {all}": (
+        "👤 Користувачі: сьогодні {t}, за 7 днів {w}, за 30 днів {m}, усього {all}",
+        "👤 Users: today {t}, 7 days {w}, 30 days {m}, total {all}"),
+    "💬 Запросы: сегодня {t}, за 7 дней {w}, за 30 дней {m}, всего {all}": (
+        "💬 Запити: сьогодні {t}, за 7 днів {w}, за 30 днів {m}, усього {all}",
+        "💬 Requests: today {t}, 7 days {w}, 30 days {m}, total {all}"),
+    "По дням:": ("По днях:", "By day:"),
+    "Чаще всего за 30 дней:": ("Найчастіше за 30 днів:", "Most used in 30 days:"),
+    "Кто пользовался за 30 дней:": ("Хто користувався за 30 днів:", "Who used the bot in 30 days:"),
+    "{id} (вы)": ("{id} (ви)", "{id} (you)"),
+    "• {who} — {n}, последний раз {d:%d.%m}": ("• {who} — {n}, востаннє {d:%d.%m}",
+                                              "• {who} — {n}, last on {d:%d.%m}"),
+    "🗂 В базе: мест {places}, рассылок {subs}, мест с предупреждениями {alerts}, поездок {trips}, "
+    "пользователей с настройками {prefs}": (
+        "🗂 У базі: місць {places}, розсилок {subs}, місць із попередженнями {alerts}, поїздок {trips}, "
+        "користувачів із налаштуваннями {prefs}",
+        "🗂 In the database: places {places}, subscriptions {subs}, places with alerts {alerts}, trips {trips}, "
+        "users with settings {prefs}"),
+    "🌐 Запросы к погодным API с запуска: {net} в сеть, {hits} из кэша ({pct}%), ошибок {err}": (
+        "🌐 Запити до погодних API від запуску: {net} у мережу, {hits} з кешу ({pct}%), помилок {err}",
+        "🌐 Weather API requests since start: {net} over the network, {hits} from cache ({pct}%), errors {err}"),
+    "💾 Размер базы: {size}": ("💾 Розмір бази: {size}", "💾 Database size: {size}"),
 })
 
 # Справка /help и /start (ключ — core.HELP целиком)

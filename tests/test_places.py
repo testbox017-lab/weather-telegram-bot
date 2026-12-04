@@ -1,4 +1,4 @@
-import json
+import db
 
 from places import DEFAULT_NAME, FAV_LIMIT, Favorites, LastPlaces, build_cb, coords_name, parse_cb, parse_coords
 from weather import Place
@@ -24,7 +24,7 @@ def test_last_places_persist(tmp_path):
     store = LastPlaces(path)
     assert store.get(42) is None
     store.set(42, Place("Казань", 55.79, 49.12))
-    assert json.loads(path.read_text(encoding="utf-8"))["42"]["name"] == "Казань"
+    assert db.export(tmp_path)["last_places"]["42"]["name"] == "Казань"
     again = LastPlaces(path)  # как после перезапуска
     assert again.get(42) == Place("Казань", 55.79, 49.12)
     assert again.name_for(42, 55.790, 49.120) == "Казань"

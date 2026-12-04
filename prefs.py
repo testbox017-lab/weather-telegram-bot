@@ -6,7 +6,7 @@
 """
 from __future__ import annotations
 
-import json
+import db
 import logging
 from contextvars import ContextVar
 from pathlib import Path
@@ -44,16 +44,15 @@ current_user: ContextVar[int | None] = ContextVar("current_user", default=None)
 
 
 class Prefs:
-    """user_id → {"lang": ..., "model": ..., "air": ..., "review": ..., "short": [...]}; хранится в JSON-файле, по умолчанию — DEFAULTS."""
+    """user_id → {"lang": ..., "model": ..., "air": ..., "review": ..., "short": [...]}; хранится в bot.db (db.py), по умолчанию — DEFAULTS."""
 
     def __init__(self, path: Path):
         self.path = Path(path)
+        self._kv = db.KV(self.path)
         self._data: dict[str, dict] = {}
         try:
-            raw = json.loads(self.path.read_text(encoding="utf-8"))
+            raw = self._kv.load()
             self._data = {str(k): v for k, v in raw.items() if isinstance(v, dict)}
-        except FileNotFoundError:
-            pass
         except Exception:
             logging.exception("не удалось прочитать %s", self.path)
 
@@ -99,9 +98,7 @@ class Prefs:
 
     def _save(self) -> None:
         try:
-            tmp = self.path.with_suffix(self.path.suffix + ".tmp")
-            tmp.write_text(json.dumps(self._data, ensure_ascii=False, indent=1), encoding="utf-8")
-            tmp.replace(self.path)
+            self._kv.save(self._data)
         except Exception:
             logging.exception("не удалось сохранить %s", self.path)
 
