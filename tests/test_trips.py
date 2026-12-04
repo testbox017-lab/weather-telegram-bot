@@ -350,3 +350,20 @@ async def test_saved_trip_has_delete_button_and_list_after_delete(tg):
         assert any(d.startswith("tr:d:") for d in datas)
     await tg.press("tr:d:1")
     assert "Ваши поездки" in tg.session.texts()[-1]  # осталась вторая — показываем список
+
+
+@pytest.mark.asyncio
+async def test_menu_button_my_trips(tg):
+    from core import BTN_TRIPS, keyboard
+    texts = [b.text for row in keyboard().keyboard for b in row]
+    assert "🧳 Мои поездки" in texts and "⭐ Мои места" in texts
+    await tg.send(f"/trip Львов {future(3)}")
+    await tg.send("🧳 Мои поездки")
+    assert "Ваши поездки" in tg.session.texts()[-1]
+    with use("uk"):
+        assert "🧳 Мої поїздки" in [b.text for row in keyboard().keyboard for b in row]
+    await tg.send("🧳 My trips")  # нажатие узнаётся на любом языке
+    assert "Ваши поездки" in tg.session.texts()[-1]
+    await tg.send("/trip")
+    await tg.send(BTN_TRIPS)  # кнопка меню во время ввода — не маршрут, а список
+    assert "Не понял даты" not in tg.session.texts()[-1]
