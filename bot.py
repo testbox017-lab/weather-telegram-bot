@@ -16,6 +16,7 @@ import i18n
 import databackup
 import fsmstore
 import health
+import stt
 from core import CurrentUserMiddleware, ResetInputMiddleware
 from handlers import dates, extras, places, settings, subs, trips, weather
 from handlers.settings import alert_checker
@@ -56,7 +57,8 @@ async def main():
         tasks = [asyncio.create_task(scheduler(bot)), asyncio.create_task(alert_checker(bot)),
                  asyncio.create_task(extras.forecast_logger(bot)), asyncio.create_task(trips.trip_reminder(bot)),
                  asyncio.create_task(health.heartbeat_loop(bot, core.DATA_DIR / health.HEARTBEAT_FILE)),
-                 asyncio.create_task(databackup.backup_loop(bot, core.DATA_DIR))]
+                 asyncio.create_task(databackup.backup_loop(bot, core.DATA_DIR)),
+                 asyncio.create_task(stt.preload())]  # модель для голосовых — заранее, в фоне
         try:
             await dp.start_polling(bot)
         finally:
