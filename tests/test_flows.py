@@ -522,3 +522,25 @@ async def test_renamed_place_shown_under_own_name(tg, stores, monkeypatch):
     await tg.send("51.18, 32.83 Поле")  # своё имя в запросе важнее
     await tg.send("50.0, 30.0")  # чужая точка — как раньше
     assert got == ["Дача", "Дача", "Поле", "Точка 50.00, 30.00"]
+
+
+@pytest.mark.asyncio
+async def test_dacha_button_and_failure(tg, monkeypatch):
+    from tests.test_compare_dacha import garden
+
+    async def fetch_dacha(place):
+        return garden(moist=0.1)
+
+    monkeypatch.setattr(core.client, "fetch_dacha", fetch_dacha, raising=False)
+    await tg.press("da:51.180:32.830")
+    sent = [c for c in tg.session.calls if getattr(c, "text", None)][-1]
+    assert sent.text.startswith("🏡 <b>Дача") and "Нужен полив" in sent.text
+    cbs = [b.callback_data for row in sent.reply_markup.inline_keyboard for b in row]
+    assert cbs[:2] == ["da:51.180:32.830", "al:new:51.180:32.830"]
+
+    async def broken(place):
+        raise RuntimeError("down")
+
+    monkeypatch.setattr(core.client, "fetch_dacha", broken, raising=False)
+    await tg.press("da:51.180:32.830")
+    assert "данные для дачи" in tg.session.texts()[-1]

@@ -14,7 +14,9 @@ Telegram-бот @MyWeatherOpenMeteobot на Python 3 + aiogram 3. Погода �
 недели и условиями), предупреждения (заморозок, гроза, порывы, жара, гололёд, снегопад, туман,
 «прогноз изменился», скачок давления, магнитная буря…), тенденция давления и Kp в сводке, качество воздуха и пыльца,
 таблица на 3 дня, выходные, радар осадков (RainViewer + OSM), сравнение моделей ECMWF/ICON/GFS,
-итоги недели (точность прогноза), сравнение мест, климатическая норма 1991–2020, `/ping`,
+итоги недели (точность прогноза), сравнение мест, климатическая норма 1991–2020, сравнение со вчера и
+с этим днём год назад (`weather.day_vs_yesterday`, `year_ago_text`, `core.add_year_ago`), «Дача» (`/dacha`,
+`dacha.py`: заморозки, осадки, почва, полив), `/ping`,
 `/settings` (модель прогноза, источник воздуха, поля краткой сводки, язык), языки ru/uk/en
 (язык новому пользователю — из `language_code` Telegram, `Prefs.guess_lang`; выбор языка — после `/start`,
 `/language`, `/settings`; при смене языка `relocalize_places` переводит названия мест из геокодера).
@@ -25,12 +27,12 @@ Telegram-бот @MyWeatherOpenMeteobot на Python 3 + aiogram 3. Погода �
   FSM `Input.place/date/sub_time`, `ResetInputMiddleware`, `CurrentUserMiddleware` (contextvar текущего
   пользователя для prefs), `send_prompt`/`drop_prompt`.
 - `handlers/` — роутеры aiogram: `places`, `dates`, `subs`, `settings` (настройки, предупреждения, /ping),
-  `extras` (радар, модели, итоги недели, логгер прогнозов), `weather` (погода, воздух, выходные, /start,
+  `extras` (радар, модели, итоги недели, дача, логгер прогнозов), `weather` (погода, воздух, выходные, /start,
   /help). **`weather` подключается последним** — его обработчик ловит любой текст как город.
 - Логика без Telegram: `weather.py` (клиент Open-Meteo, retry), `geo.py` (геокодер + Nominatim fallback,
   1 запрос/с, свой User-Agent), `places.py`, `subs.py`, `alerts.py`, `advice.py` (что надеть), `air.py`,
   `astro.py` (солнце, сумерки), `charts.py`, `table.py`, `weekend.py`, `normals.py`, `radar.py`,
-  `spread.py` (разброс моделей), `review.py` (ForecastLog), `owm.py`, `ensemble.py` («Среднее»),
+  `spread.py` (разброс моделей), `dacha.py`, `review.py` (ForecastLog), `owm.py`, `ensemble.py` («Среднее»),
   `prefs.py`, `dates.py`, `databackup.py` (бэкап в Telegram), `geomag.py` (Kp NOAA, магнитные бури),
   `fsmstore.py` (FSM в `fsm.json`), `health.py` + `healthcheck.py` (Docker HEALTHCHECK по `heartbeat.json`).
 - `i18n.py` + `translations.py` — переводы (см. правило ниже).
@@ -45,7 +47,7 @@ Telegram-бот @MyWeatherOpenMeteobot на Python 3 + aiogram 3. Погода �
 
 Префиксы callback-данных: `pk:` выбор города, `r:` обновить, `hr:` по часам, `al:` предупреждения,
 `pl:ask:` подтверждение удаления места, `su:` рассылки (и `^s[hti]:`), `cfg:` настройки (не `st:` —
-конфликтовал с рассылками), `rd:` радар, `md:` модели, `rv:` итоги. Новый префикс проверяй на пересечения.
+конфликтовал с рассылками), `rd:` радар, `md:` модели, `rv:` итоги, `da:` дача. Новый префикс проверяй на пересечения.
 
 ## Как запускать
 Локально (ПК Дмитрия, `D:\Program\prg_py\Weather_bot`):
@@ -61,6 +63,8 @@ pip install -r requirements.txt pytest pytest-asyncio
 MPLBACKEND=Agg python -m pytest tests -q
 ```
 CI гоняет тесты на 3.12 и 3.14 + сборку Docker. Нужны тесты на каждую новую фичу.
+Dependabot (`.github/dependabot.yml`): по понедельникам PR с обновлениями pip и Docker (Python в образе
+остаётся 3.14 — переход на 3.15 вручную), раз в месяц — GitHub Actions. Сам не мержит: merge = релиз, только с «да» Дмитрия.
 Живая проверка в Telegram: web.telegram.org в Chrome Дмитрия (Claude in Chrome). Ввод «/cmd аргументы» +
 Enter отправляет только «/cmd» (автодополнение съедает аргументы) — пользуйся inline-кнопками.
 Тестовые места/рассылки после проверки удаляй.
@@ -128,7 +132,7 @@ MVP → выбор одноимённых городов → «Мои места
 /table (#5) → поля краткой сводки, Nominatim (#6) → /radar, /models, /review (#7) → сторож сервера (#8) →
 heartbeat (#9) → повтор рассылок (#10) → OpenWeatherMap (#11) → «Среднее» (#12) → языки ru/uk/en (#13) →
 английский README (#14) → CLAUDE.md (#15) → зимние предупреждения, «прогноз изменился»,
-бэкап в Telegram (#16) → давление, магнитные бури, FSM в файле (#17) → полная украинская локализация и выбор языка (#18) → исправления после проверки всего кода (02.12). Аватар бота нарисован (`/mnt/project-files/bot-icon/`), установлен через BotFather.
+бэкап в Telegram (#16) → давление, магнитные бури, FSM в файле (#17) → полная украинская локализация и выбор языка (#18) → исправления после проверки всего кода (02.12) → переименование мест (#22) → сравнение со вчера/год назад, «Дача», Dependabot (12.2026). Аватар бота нарисован (`/mnt/project-files/bot-icon/`), установлен через BotFather.
 
 ## Что осталось / идеи
 Отложено (смысл появится только при многих пользователях): inline-режим, работа в группах, SQLite вместо

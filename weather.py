@@ -250,6 +250,31 @@ class WeatherClient:
         data["daily"] = {k: v[:days] for k, v in daily.items()}  # последний элемент — сегодня, он не нужен
         return data
 
+    async def fetch_year_ago(self, place: Place, day) -> dict:
+        """Архив Open-Meteo за этот же день год назад: {"date", "tmin", "tmax", "rain"} или {} без данных."""
+        ago = year_ago(day)
+        data = await self._get(ARCHIVE_URL, {
+            "latitude": place.lat, "longitude": place.lon, "timezone": "auto",
+            "start_date": ago.isoformat(), "end_date": ago.isoformat(),
+            "daily": "temperature_2m_max,temperature_2m_min,precipitation_sum",
+        })
+        d = data.get("daily") or {}
+        tmin, tmax = _first(d, "temperature_2m_min"), _first(d, "temperature_2m_max")
+        if tmin is None or tmax is None:
+            return {}
+        return {"date": ago.isoformat(), "tmin": tmin, "tmax": tmax, "rain": _first(d, "precipitation_sum")}
+
+    async def fetch_dacha(self, place: Place) -> dict:
+        """Для режима «Дача» (dacha.py): неделя назад + неделя вперёд по дням, почва по часам.
+        Модель — всегда «Авто»: влажность и температуру почвы дают не все модели."""
+        import dacha
+
+        return await self._get(FORECAST_URL, {
+            "latitude": place.lat, "longitude": place.lon, "timezone": "auto",
+            "past_days": dacha.PAST_DAYS, "forecast_days": dacha.AHEAD_DAYS,
+            "current": "temperature_2m", "daily": ",".join(dacha.DAILY), "hourly": ",".join(dacha.HOURLY),
+        })
+
     async def fetch_waqi(self, place: Place, token: str) -> dict:
         """Ближайшая станция WAQI (aqicn.org): data из ответа API; ошибка API — ValueError."""
         from air import WAQI_URL
@@ -469,6 +494,59 @@ def yesterday_text(data: dict) -> str | None:
     return _("🔻 На {n}° холоднее, чем вчера в это время", n=-diff)
 
 
+def year_ago(day):
+    """Та же дата год назад; 29 февраля → 28 февраля."""
+    try:
+        return day.replace(year=day.year - 1)
+    except ValueError:
+        return day.replace(year=day.year - 1, day=28)
+
+
+def _warmer(diff: float) -> str:
+    """« — сегодня на 3° теплее» / « — сегодня на 2° холоднее» / « — сегодня так же» (по средней за сутки)."""
+    n = round(diff)
+    if n > 0:
+        return _(" — сегодня на {n}° теплее", n=n)
+    if n < 0:
+        return _(" — сегодня на {n}° холоднее", n=-n)
+    return _(" — сегодня так же")
+
+
+def _mean(lo, hi) -> float:
+    return (lo + hi) / 2
+
+
+def day_vs_yesterday(data: dict) -> str | None:
+    """«📆 Вчера было 1…6°C — сегодня на 3° теплее» по суточным мин/макс (вчера из past_days=1)."""
+    d = data.get("daily") or {}
+    y = (data.get("yesterday") or {}).get("daily") or {}
+    lo, hi = _first(d, "temperature_2m_min"), _first(d, "temperature_2m_max")
+    ylo, yhi = (y.get("temperature_2m_min") or [None])[-1], (y.get("temperature_2m_max") or [None])[-1]
+    if None in (lo, hi, ylo, yhi):
+        return None
+    return (_("📆 Вчера было {lo}…{hi}°C", lo=round(ylo), hi=round(yhi))
+            + _warmer(_mean(lo, hi) - _mean(ylo, yhi)))
+
+
+def year_ago_text(data: dict) -> str | None:
+    """«🗓 Год назад, 04.12.2025: −3…1°C, осадки 2.1 мм — сегодня на 5° теплее» (data["year_ago"])."""
+    from datetime import date
+
+    ago = data.get("year_ago") or {}
+    if not ago.get("date") or ago.get("tmin") is None or ago.get("tmax") is None:
+        return None
+    text = _("🗓 Год назад, {d:%d.%m.%Y}: {lo}…{hi}°C", d=date.fromisoformat(ago["date"]),
+             lo=round(ago["tmin"]), hi=round(ago["tmax"]))
+    rain = ago.get("rain")
+    if rain is not None:
+        text += _(", осадки {mm:.1f} мм", mm=rain) if rain >= 0.1 else _(", без осадков")
+    d = data.get("daily") or {}
+    lo, hi = _first(d, "temperature_2m_min"), _first(d, "temperature_2m_max")
+    if lo is not None and hi is not None:
+        text += _warmer(_mean(lo, hi) - _mean(ago["tmin"], ago["tmax"]))
+    return text
+
+
 MMHG = 0.750062            # гПа → мм рт. ст.
 PRESSURE_STEADY_MM = 2     # меньше — давление «стабильное»
 
@@ -563,6 +641,7 @@ def format_forecast(name: str, data: dict, days: int = 1) -> str:
             lines.append("\n" + _("Сегодня: {lo}…{hi}°C, вероятность осадков {p}%",
                                   lo=round(d['temperature_2m_min'][0]), hi=round(d['temperature_2m_max'][0]),
                                   p=d['precipitation_probability_max'][0] or 0))
+            lines += [t for t in (day_vs_yesterday(data), year_ago_text(data)) if t]
         else:
             lines.append("\n" + _("<b>Прогноз на {n} дн.:</b>", n=days))
             for i, day in enumerate(d["time"][:days]):
@@ -592,6 +671,7 @@ SHORT_FIELDS = {
     "today": N_("Сегодня мин…макс"),
     "advice": N_("Что надеть"),
     "kp": N_("Магнитные бури"),
+    "yesterday": N_("Сравнение со вчера"),
 }
 SHORT_DEFAULT = ["now", "feels", "wind", "rain", "today"]
 
@@ -618,6 +698,10 @@ def format_short(name: str, data: dict, fields: list[str] | None = None) -> str:
 
         parts.append(geomag_short(data["geomag"]))
     lines = [f"📍 <b>{name}</b>" + (": " + ", ".join(parts) if parts else "")]
+    if "yesterday" in on:
+        compare = yesterday_text(data)
+        if compare:
+            lines.append(compare)
     if "rain" in on:
         outlook = rain_outlook(data)
         if outlook:

@@ -28,6 +28,8 @@ Python 3.10+, aiogram 3, aiohttp, matplotlib. Runs in Docker or under systemd.
 - **Weekend**: `/weekend [place]`: the coming Saturday and Sunday with a tip on which day is better.
 - **Weekly review**: `/review [place]`: the past 7 days and how accurate the "tomorrow" forecast was. The bot logs forecasts every evening and sends a review on Sundays.
 - **Climate normals**: a "📈 Usually…" line with 1991–2020 averages from the Open-Meteo archive.
+- **Yesterday and a year ago**: today's summary compares the day with yesterday and with the same date a year ago (Open-Meteo archive). Short scheduled summaries can include "Compared with yesterday" (`/settings`).
+- **Garden**: `/dacha [place]` or "🏡 Garden": frost for 7 days (air and ground), precipitation for the past and next week, evapotranspiration, soil moisture and temperature, and watering advice.
 - **Sun and moon**: dawn, solar noon, dusk (civil twilight), dew point, and hints about stuffiness, fog and black ice.
 - **Pressure and geomagnetic storms**: the forecast shows the pressure trend ("falling, −6 mm in 12 h") and the Kp index from NOAA SWPC (free, no key). Alerts for a pressure change of 7 mmHg+ in 24 h and for a geomagnetic storm (Kp 5+, G1 and up).
 - **Backup to Telegram**: every Sunday the bot sends its owner (`ADMIN_CHAT_ID` or the only user) a zip of the data JSON files, an off-server copy. `/backup` sends one now.

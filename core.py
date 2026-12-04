@@ -144,7 +144,10 @@ HELP = N_(
     "прогноз менее надёжен\n"
     "• /review [город] или 📈 Итоги недели — погода за прошедшие 7 дней и насколько точным был прогноз "
     "на завтра. По воскресеньям в 20:00 бот присылает итоги сам (отключается в настройках)\n"
-    "• В сводке на сегодня и на дату есть строка 📈 «как обычно в этот день» — норма за 1991–2020\n\n"
+    "• /dacha [город] или 🏡 Дача — заморозки на неделю, осадки за прошлую и следующую неделю, "
+    "влажность и температура почвы и нужен ли полив\n"
+    "• В сводке на сегодня и на дату есть строка 📈 «как обычно в этот день» — норма за 1991–2020, "
+    "а в сводке на сегодня — сравнение со вчера и с этим днём год назад\n\n"
     "Кроме городов можно искать горы, станции, озёра и достопримечательности: «Говерла», «озеро Свитязь»\n\n"
     "🌐 /language — язык: русский, українська, English\n\n"
     "{settings} или /settings — язык, модель прогноза (Авто, ECMWF, ICON, GFS), "
@@ -179,6 +182,7 @@ COMMANDS = [
     ("radar", N_("Радар осадков: /radar Город")),
     ("models", N_("ECMWF, ICON и GFS на одном графике")),
     ("review", N_("Итоги недели и точность прогноза")),
+    ("dacha", N_("Дача: заморозки, осадки, почва, полив")),
     ("settings", N_("Язык, источник погоды и качества воздуха")),
     ("language", N_("Язык: русский, українська, English")),
     ("ping", N_("Проверить связь с сервером")),
@@ -320,7 +324,8 @@ def forecast_markup(days: int, place: Place) -> InlineKeyboardMarkup:
                               callback_data=f"al:new:{place.lat:.3f}:{place.lon:.3f}")],
         [InlineKeyboardButton(text=_("🛰 Радар"), callback_data=f"rd:{place.lat:.3f}:{place.lon:.3f}"),
          InlineKeyboardButton(text=_("🧪 Модели"), callback_data=f"md:{place.lat:.3f}:{place.lon:.3f}")],
-        [InlineKeyboardButton(text=_("📈 Итоги недели"), callback_data=f"rv:{place.lat:.3f}:{place.lon:.3f}")],
+        [InlineKeyboardButton(text=_("📈 Итоги недели"), callback_data=f"rv:{place.lat:.3f}:{place.lon:.3f}"),
+         InlineKeyboardButton(text=_("🏡 Дача"), callback_data=f"da:{place.lat:.3f}:{place.lon:.3f}")],
     ])
 
 
@@ -408,12 +413,35 @@ async def add_geomag(data: dict, wait: float = 5) -> dict:
     return data
 
 
+_year_ago: dict[tuple, dict] = {}  # (широта, долгота, дата) → архив год назад; прошлое не меняется
+YEAR_AGO_MEMORY = 500
+
+
+async def add_year_ago(data: dict, place: Place, wait: float = 4) -> dict:
+    """Погода в этот день год назад (архив Open-Meteo) в data["year_ago"]; архив не ответил — без неё."""
+    days = (data.get("daily") or {}).get("time") or []
+    if not days:
+        return data
+    key = (round(place.lat, 2), round(place.lon, 2), days[0])
+    if key not in _year_ago:
+        try:
+            got = await asyncio.wait_for(client.fetch_year_ago(place, date.fromisoformat(days[0])), wait)
+        except Exception as e:  # таймаут, сбой архива, подменённый клиент в тестах
+            logging.warning("год назад: архив не ответил (%s)", type(e).__name__)
+            return data
+        _year_ago[key] = got
+        while len(_year_ago) > YEAR_AGO_MEMORY:
+            _year_ago.pop(next(iter(_year_ago)))
+    data["year_ago"] = _year_ago[key]
+    return data
+
+
 async def build_weather(place: Place, days: int, header: str = "", data: dict | None = None):
     """Данные для ответа: (data, текст, картинки или None, короткая подпись для сообщения с кнопками)."""
     if data is None:
         data = await client.fetch(place, days)
     if days == 1 and "geomag" not in data:
-        await add_geomag(data)
+        await asyncio.gather(add_geomag(data), add_year_ago(data, place))
     text = header + format_forecast(escape(place.name), data, days)
     model = prefs.current()["model"]
     if data.get("source") == "mean":
