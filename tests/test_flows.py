@@ -401,14 +401,14 @@ async def test_language_switch(tg, recorded):
     await tg.send("🌤 Погода сейчас")  # …и на старом (клавиатура в чате могла не обновиться)
     assert recorded == [("last", 1), ("last", 1)]
     await tg.send("/help")
-    assert tg.session.texts()[-1].startswith("I show the weather")
+    assert tg.session.texts()[-2].startswith("I show the weather")  # справка — в двух сообщениях
     await tg.press("cfg:lang:uk")
     assert "Мова: Українська" in tg.session.texts()[-1] or "МОВА" in tg.session.texts()[-1]
     await tg.send("/settings")
     assert "Налаштування" in tg.session.texts()[-1]
     await tg.press("cfg:lang:ru")
     await tg.send("/help")
-    assert tg.session.texts()[-1].startswith("Я показываю погоду")
+    assert tg.session.texts()[-2].startswith("Я показываю погоду")
 
 
 @pytest.mark.asyncio
@@ -428,7 +428,7 @@ async def test_start_offers_language_and_guesses_from_telegram(tg, recorded):
     await tg.send("/start", user=User(id=UID, is_bot=False, first_name="Дмитро", language_code="uk-UA"))
     assert core.prefs.get(UID)["lang"] == "uk"
     sent = [c for c in tg.session.calls if isinstance(c, SendMessage)]
-    assert sent[-2].text.startswith("Привіт, Дмитро!")
+    assert sent[-3].text.startswith("Привіт, Дмитро!")  # привет и справка — в двух сообщениях, потом язык
     assert sent[-1].text.startswith("🌐")
     codes = [b[0].callback_data for b in sent[-1].reply_markup.inline_keyboard]
     assert codes == ["cfg:lang:ru", "cfg:lang:uk", "cfg:lang:en"]
@@ -671,3 +671,25 @@ async def test_stats_counts_and_owner_only(tg, recorded, monkeypatch, tmp_path):
     monkeypatch.setenv("ADMIN_CHAT_ID", "1")
     await tg.send("/stats")
     assert tg.session.texts()[-1] == "Эта команда только для владельца бота"
+
+
+@pytest.mark.parametrize("lang", ["ru", "uk", "en"])
+@pytest.mark.asyncio
+async def test_start_and_help_fit_telegram_limit(tg, lang):
+    """Справка длиннее 4096 символов — Telegram отвечал «message is too long» на /start и /help."""
+    from aiogram.methods import SendMessage
+
+    core.prefs.set(UID, "lang", lang)
+    await tg.send("/help")
+    await tg.send("/start")
+    sent = [c for c in tg.session.calls if isinstance(c, SendMessage)]
+    assert len(sent) >= 4 and all(len(c.text) <= 4096 for c in sent)
+    assert all(c.reply_markup is not None for c in sent if "/ping" in c.text)  # клавиатура — у последней части
+
+
+def test_split_text():
+    assert core.split_text("abc") == ["abc"]
+    parts = core.split_text("a" * 30 + "\n\n" + "b" * 30 + "\n\n" + "c" * 30, limit=70)
+    assert parts == ["a" * 30 + "\n\n" + "b" * 30, "c" * 30]
+    assert core.split_text("x" * 25, limit=10) == ["x" * 10, "x" * 10, "x" * 5]
+    assert all(len(p) <= 10 for p in core.split_text("aaaa\nbbbbbbbb\ncc", limit=10))
