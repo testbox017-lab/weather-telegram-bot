@@ -73,6 +73,7 @@ BTN_SUBS = N_("🔔 Рассылка")
 BTN_PING = N_("📡 Связь")
 BTN_ALERTS = N_("⚠️ Предупреждения")
 BTN_SETTINGS = N_("⚙️ Настройки")
+BTN_TRIPS = N_("🧳 Мои поездки")
 NO_PLACE = N_("Напишите название города или нажмите «📍 Моя геолокация»")
 ASK_PLACE = N_("Отправьте название города, координаты (например <code>51.18, 32.83</code>) "
                "или геолокацию — добавлю в «Мои места»")
@@ -90,7 +91,8 @@ def keyboard() -> ReplyKeyboardMarkup:
         keyboard=[
             [b(text=_(BTN_GEO), request_location=True), b(text=_(BTN_NOW))],
             [b(text=_(BTN_WEEK)), b(text=_(BTN_DATE))],
-            [b(text=_(BTN_PLACES)), b(text=_(BTN_SUBS)), b(text=_(BTN_ALERTS))],
+            [b(text=_(BTN_PLACES)), b(text=_(BTN_TRIPS))],
+            [b(text=_(BTN_SUBS)), b(text=_(BTN_ALERTS))],
             [b(text=_(BTN_SETTINGS)), b(text=_(BTN_PING)), b(text=_(BTN_HELP))],
         ],
         resize_keyboard=True,
@@ -244,7 +246,8 @@ class Input(StatesGroup):
     trip = State()      # город (или маршрут) и даты поездки; место из данных состояния, если уже известно
 
 
-MENU_KEYS = (BTN_GEO, BTN_NOW, BTN_WEEK, BTN_HELP, BTN_PLACES, BTN_DATE, BTN_SUBS, BTN_PING, BTN_ALERTS, BTN_SETTINGS)
+MENU_KEYS = (BTN_GEO, BTN_NOW, BTN_WEEK, BTN_HELP, BTN_PLACES, BTN_DATE, BTN_SUBS, BTN_PING, BTN_ALERTS, BTN_SETTINGS,
+             BTN_TRIPS)
 MENU_BUTTONS = tuple(v for b in MENU_KEYS for v in sorted(variants(b)))  # на всех языках
 # Текст, который считается ответом на вопрос бота: не команда и не кнопка меню
 INPUT_TEXT = F.text & ~F.text.startswith("/") & ~F.text.in_(MENU_BUTTONS)

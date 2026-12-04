@@ -13,8 +13,8 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 
 import core
 import trips as tripmod
-from core import INPUT_TEXT, KEEP_INPUT, NO_PLACE, Input, drop_prompt, keyboard, place_data, place_from, \
-    place_name, send_prompt
+from core import BTN_TRIPS, INPUT_TEXT, KEEP_INPUT, NO_PLACE, Input, drop_prompt, keyboard, place_data, place_from, \
+    menu, place_name, send_prompt
 from dates import LOCAL_TZ, today as local_today
 from i18n import N_, _
 from prefs import current_user
@@ -132,6 +132,11 @@ async def create_trip(m: Message, user_id: int, text: str, default: Place | None
 
     await resolve(m, [])
     return True
+
+
+@router.message(menu(BTN_TRIPS))
+async def btn_trips(m: Message, state: FSMContext):
+    await show_list(m, m.from_user.id, state)
 
 
 @router.message(Command("trip", "trips"))
