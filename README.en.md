@@ -27,6 +27,7 @@ Python 3.10+, aiogram 3, aiohttp, matplotlib. Runs in Docker or under systemd.
 - **Model comparison**: `/models [place]`: ECMWF, ICON and GFS on one chart, with ✅ / 🟡 / ⚠️ agreement per day.
 - **Weekend**: `/weekend [place]`: the coming Saturday and Sunday with a tip on which day is better.
 - **Weekly review**: `/review [place]`: the past 7 days and how accurate the "tomorrow" forecast was. The bot logs forecasts every evening and sends a review on Sundays.
+- **Trip**: `/trip` or "🧳 Trip" under a forecast: a city or a route and dates (`Lviv 20.12–25.12`, `Lviv 20–25.12`, `Odesa tomorrow`, `Kyiv 20.12 3 days`, a route separated by ";": `Kyiv 20.12–22.12; Lviv 22.12–25.12`). A forecast for every day (up to 16 days ahead) and what to pack; the evening before at 18:00 Kyiv time the bot sends the forecast by itself. Up to 5 trips; finished trips are removed.
 - **Climate normals**: a "📈 Usually…" line with 1991–2020 averages from the Open-Meteo archive.
 - **Yesterday and a year ago**: today's summary compares the day with yesterday and with the same date a year ago (Open-Meteo archive). Short scheduled summaries can include "Compared with yesterday" (`/settings`).
 - **Garden**: `/dacha [place]` or "🏡 Garden": frost for 7 days (air and ground), precipitation for the past and next week, evapotranspiration, soil moisture and temperature, and watering advice.
@@ -60,7 +61,7 @@ Docker (`docker compose up -d --build`) or systemd, step by step in [DEPLOY.md](
 
 - `bot.py`: entry point: dispatcher, routers, background jobs (scheduled forecasts and warnings).
 - `core.py`: shared pieces: storage, Open-Meteo client, menu buttons, place selection, sending forecasts, input states (aiogram FSM).
-- `handlers/`: aiogram routers: `places`, `dates`, `subs`, `settings`, `extras` (radar, models, review), `weather` (weather, air, weekend, /start, /help). `weather` is registered last because it treats any text as a place name.
+- `handlers/`: aiogram routers: `places`, `dates`, `subs`, `settings`, `extras` (radar, models, review), `trips` (trips and the evening-before reminder), `weather` (weather, air, weekend, /start, /help). `weather` is registered last because it treats any text as a place name.
 - Other modules (`weather.py`, `places.py`, `subs.py`, `alerts.py`, …): logic without Telegram.
 - `i18n.py` and `translations.py`: Russian source strings wrapped in `_()`, with Ukrainian and English translations.
 

@@ -28,6 +28,7 @@ from places import FAV_LIMIT, Favorites, LastPlaces, build_cb, coords_name, pars
 from prefs import Prefs, current_user, model_label
 from review import ForecastLog
 from subs import SUB_LIMIT, Subscriptions
+from trips import Trips
 from weather import Place, WeatherClient, format_forecast
 
 client: WeatherClient  # создаётся в bot.main(); в других модулях — только через core.client
@@ -54,6 +55,7 @@ alerts = Alerts(DATA_DIR / "alerts.json")
 normals = Normals(DATA_DIR / "normals.json")
 prefs = Prefs(DATA_DIR / "prefs.json")
 forecast_log = ForecastLog(DATA_DIR / "forecast_log.json")
+trips = Trips(DATA_DIR / "trips.json")
 i18n.lang_hook = lambda: prefs.current()["lang"]  # язык ответов — из настроек текущего пользователя
 PlaceAction = Callable[[Message, Place], Awaitable[None]]
 choices: dict[int, tuple[int, list[Place], PlaceAction]] = {}  # выбор среди одноимённых городов
@@ -147,7 +149,10 @@ HELP = N_(
     "• /dacha [город] или 🏡 Дача — заморозки на неделю, осадки за прошлую и следующую неделю, "
     "влажность и температура почвы и нужен ли полив\n"
     "• В сводке на сегодня и на дату есть строка 📈 «как обычно в этот день» — норма за 1991–2020, "
-    "а в сводке на сегодня — сравнение со вчера и с этим днём год назад\n\n"
+    "а в сводке на сегодня — сравнение со вчера и с этим днём год назад\n"
+    "• /trip или 🧳 Поездка под прогнозом — город или маршрут и даты: <i>Львов 20.12–25.12</i>, "
+    "<i>Киев 20–22.12; Львов 22.12–25.12</i>. Прогноз на каждый день, что взять с собой, а накануне "
+    "в 18:00 бот пришлёт прогноз сам\n\n"
     "Кроме городов можно искать горы, станции, озёра и достопримечательности: «Говерла», «озеро Свитязь»\n\n"
     "🌐 /language — язык: русский, українська, English\n\n"
     "{settings} или /settings — язык, модель прогноза (Авто, ECMWF, ICON, GFS), "
@@ -183,6 +188,7 @@ COMMANDS = [
     ("models", N_("ECMWF, ICON и GFS на одном графике")),
     ("review", N_("Итоги недели и точность прогноза")),
     ("dacha", N_("Дача: заморозки, осадки, почва, полив")),
+    ("trip", N_("Поездка: прогноз на каждый день")),
     ("settings", N_("Язык, источник погоды и качества воздуха")),
     ("language", N_("Язык: русский, українська, English")),
     ("ping", N_("Проверить связь с сервером")),
@@ -203,6 +209,7 @@ class Input(StatesGroup):
     date = State()      # дата для места из данных состояния
     sub_time = State()  # время рассылки для места из данных состояния
     rename = State()    # новое название места из «Моих мест» (координаты в данных состояния)
+    trip = State()      # город (или маршрут) и даты поездки; место из данных состояния, если уже известно
 
 
 MENU_BUTTONS = tuple(v for b in (BTN_GEO, BTN_NOW, BTN_WEEK, BTN_HELP, BTN_PLACES, BTN_DATE, BTN_SUBS, BTN_PING,
@@ -326,6 +333,7 @@ def forecast_markup(days: int, place: Place) -> InlineKeyboardMarkup:
          InlineKeyboardButton(text=_("🧪 Модели"), callback_data=f"md:{place.lat:.3f}:{place.lon:.3f}")],
         [InlineKeyboardButton(text=_("📈 Итоги недели"), callback_data=f"rv:{place.lat:.3f}:{place.lon:.3f}"),
          InlineKeyboardButton(text=_("🏡 Дача"), callback_data=f"da:{place.lat:.3f}:{place.lon:.3f}")],
+        [InlineKeyboardButton(text=_("🧳 Поездка"), callback_data=f"tr:n:{place.lat:.3f}:{place.lon:.3f}")],
     ])
 
 

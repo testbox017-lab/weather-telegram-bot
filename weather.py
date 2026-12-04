@@ -306,6 +306,15 @@ class WeatherClient:
                                               "current": "temperature_2m", "timezone": "auto"})
         return data.get("timezone") or "UTC"
 
+    async def fetch_days(self, place: Place, days: int = 16) -> dict:
+        """Только суточный прогноз на days дней с сегодняшнего (по времени места) — для поездок (trips.py)."""
+        return await self._get(FORECAST_URL, {
+            "latitude": place.lat, "longitude": place.lon, "timezone": "auto", "forecast_days": days,
+            "wind_speed_unit": "ms", **self._model_param(),
+            "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,"
+                     "precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,uv_index_max",
+        })
+
     async def fetch_day(self, place: Place, day, archive: bool = False) -> dict:
         """Почасовые (00–23) и суточные данные за одну дату: прогноз или архив."""
         hourly, daily = HOURLY_VARS, DAILY_VARS
