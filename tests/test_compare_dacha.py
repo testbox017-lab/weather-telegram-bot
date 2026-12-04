@@ -163,7 +163,8 @@ def test_split_uses_place_today():
 
 def test_frost_air_and_ground():
     text = dacha.format_dacha("Дача", garden(lows=(5, -2, 1, 5, 5, -6, 5), soil0_night={"2026-05-10": -1.0}))
-    assert "❄️ Заморозки: Сб 09.05 (−2°), Ср 13.05 (−6°) — сильный мороз" in text
+    assert text.splitlines()[2] == "❄️ Заморозки: Сб 09.05 (−2°), Ср 13.05 (−6°)"
+    assert "— сильный мороз" in dacha.format_dacha("Дача", garden(lows=(5, -11, 5, 5, 5, 5, 5)))
     assert "🌱 Заморозки на почве возможны: Вс 10.05" in text
     mild = dacha.format_dacha("Дача", garden(lows=(5, -1, 5, 5, 5, 5, 5)))
     assert "— укройте теплолюбивые растения" in mild and "на почве" not in mild

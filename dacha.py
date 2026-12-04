@@ -15,6 +15,8 @@ DAILY = ["temperature_2m_min", "temperature_2m_max", "precipitation_sum", "preci
 HOURLY = ["soil_temperature_0cm", "soil_temperature_6cm", "soil_moisture_3_to_9cm", "soil_moisture_9_to_27cm"]
 
 FROST_AIR = 0.0      # заморозок в воздухе: минимум 0° и ниже
+LIGHT_FROST = -5.0   # слабее — совет укрыть растения
+HARD_FROST = -10.0   # и ниже — «сильный мороз»
 FROST_GROUND = 2.0   # при минимуме воздуха до +2° на почве может быть ниже нуля
 COLD_SEASON = 5.0    # средний дневной максимум недели ниже — сезон полива закончен
 DRY, MOIST, WET = 0.15, 0.25, 0.35  # пороги влажности почвы 3–9 см, м³/м³
@@ -64,7 +66,8 @@ def frost_lines(ahead: dict, hourly: dict) -> list[str]:
         worst = min(lo for _t, lo in air)
         days = ", ".join(f"{_day(t)} ({_deg(lo)}°)" for t, lo in air)
         lines.append(_("❄️ Заморозки: {days}", days=days)
-                     + (_(" — укройте теплолюбивые растения") if worst > -5 else _(" — сильный мороз")))
+                     + (_(" — укройте теплолюбивые растения") if worst > LIGHT_FROST
+                        else _(" — сильный мороз") if worst <= HARD_FROST else ""))
     # на почве: воздух чуть выше нуля, а поверхность почвы ночью остывает ниже
     soil = hourly.get("soil_temperature_0cm") or []
     htimes = hourly.get("time") or []
