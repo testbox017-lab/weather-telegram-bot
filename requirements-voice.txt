@@ -1,0 +1,4 @@
+# Voice questions (stt.py): Docker image only. Without it the bot works, voice messages are not recognized.
+faster-whisper>=1.2,<2
+# av 19 removed open(metadata_errors=...), which faster-whisper 1.2.1 still passes (checked on PC 04.12.2026)
+av>=11,<19

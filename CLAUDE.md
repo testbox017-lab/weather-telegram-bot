@@ -18,6 +18,7 @@ Telegram-бот @MyWeatherOpenMeteobot на Python 3 + aiogram 3. Погода �
 с этим днём год назад (`weather.day_vs_yesterday`, `year_ago_text`, `core.add_year_ago`), «Дача» (`/dacha`,
 `dacha.py`: заморозки, осадки, почва, полив), поездки (`/trip`: город или маршрут с датами,
 прогноз на каждый день, «что взять», напоминание накануне в 18:00 по Киеву), `/ping`,
+короткие вопросы текстом и голосом («будет ли дождь в 18:00?» → ответ одной фразой, `ask.py` + `stt.py`),
 `/settings` (модель прогноза, источник воздуха, поля краткой сводки, язык), языки ru/uk/en
 (язык новому пользователю — из `language_code` Telegram, `Prefs.guess_lang`; выбор языка — после `/start`,
 `/language`, `/settings`; при смене языка `relocalize_places` переводит названия мест из геокодера).
@@ -30,17 +31,20 @@ Telegram-бот @MyWeatherOpenMeteobot на Python 3 + aiogram 3. Погода �
   пользователя для prefs), `send_prompt`/`drop_prompt`.
 - `handlers/` — роутеры aiogram: `places`, `dates`, `subs`, `settings` (настройки, предупреждения, /ping),
   `extras` (радар, модели, итоги недели, дача, логгер прогнозов), `trips` (поездки,
-  `trip_reminder`), `weather` (погода, воздух, выходные, /start,
-  /help). **`weather` подключается последним** — его обработчик ловит любой текст как город.
+  `trip_reminder`), `weather` (погода, воздух, выходные, /start, /help, вопросы и голосовые).
+  **`weather` подключается последним** — его обработчик ловит любой текст
+  (сначала как вопрос `ask.parse`, иначе как город).
 - Логика без Telegram: `weather.py` (клиент Open-Meteo, retry), `geo.py` (геокодер + Nominatim fallback,
   1 запрос/с, свой User-Agent), `places.py`, `subs.py`, `alerts.py`, `advice.py` (что надеть), `air.py`,
   `astro.py` (солнце, сумерки), `charts.py`, `table.py`, `weekend.py`, `normals.py`, `radar.py`,
   `spread.py` (разброс моделей), `dacha.py`, `trips.py` (разбор маршрута/дат,
   хранилище, прогноз по дням), `review.py` (ForecastLog), `owm.py`, `ensemble.py` («Среднее»),
   `prefs.py`, `dates.py`, `databackup.py` (бэкап в Telegram), `geomag.py` (Kp NOAA, магнитные бури),
-  `fsmstore.py` (FSM в `fsm.json`), `health.py` + `healthcheck.py` (Docker HEALTHCHECK по `heartbeat.json`).
+  `fsmstore.py` (FSM в `fsm.json`), `health.py` + `healthcheck.py` (Docker HEALTHCHECK по `heartbeat.json`),
+  `ask.py` (разбор коротких вопросов правилами ru/uk/en и ответ одной фразой), `stt.py` (голосовые: faster-whisper).
 - `i18n.py` + `translations.py` — переводы (см. правило ниже).
-- `tools/` — живые проверки: `check_sources.py` (все модели), `check_languages.py`, `i18n_keys.py --missing en`.
+- `tools/` — живые проверки: `check_sources.py` (все модели), `check_languages.py`, `check_ask.py` (вопросы и голос),
+  `i18n_keys.py --missing en`.
 - `deploy/` — `deploy.sh`, `backup.sh`, `watchdog.sh`, `install-server.sh`, `install-watchdog.sh`, systemd-юнит.
 - `tests/` — ~1400 тестов pytest (с параметризацией), включая `test_flows.py` (настоящий диспетчер с фейковой сессией Telegram).
 - Windows: `start_bot.bat` / `stop_bot.bat` / `backup_pull.bat` (скачать свежий бэкап с сервера).
@@ -117,6 +121,17 @@ Enter отправляет только «/cmd» (автодополнение �
   общий (первой модели), поэтому «сейчас» каждой модели берётся из hourly на текущий час.
 - **Магнитные бури — NOAA SWPC** (`noaa-planetary-k-index-forecast.json`, список объектов, время UTC). Облачный
   контейнер Claude до services.swpc.noaa.gov не достаёт (прокси 403) — формат проверен через WebFetch.
+- **Короткие вопросы — правилами, не LLM** (бесплатно, предсказуемо). Обработчик текста в `handlers/weather.by_text`
+  сначала пробует `ask.parse`: вопрос = слово темы (дождь/снег/температура/ветер/погода) + «?»/«ли»/«чи»/время.
+  Иначе — как раньше, поиск города. Голое «погода Киев»/«погода завтра» — полная сводка; «какая погода в Москве?» —
+  тоже сводка (без времени). Место в падеже: «Мои места»/недавние сравниваются по основе (`ask.same_place_word`),
+  в геокодер идёт слово без последней буквы, потом как есть.
+- **Голос — faster-whisper на сервере** (выбор Дмитрия 04.12, бесплатно; Vosk отклонён — хуже качество).
+  Модель по умолчанию `base` (`WHISPER_MODEL`): `small` на ПК (i7, 2 потока) распознавал 3-с фразу ~12 с — медленно.
+  `av<19` обязательно: av 19 убрал `open(metadata_errors=)`, faster-whisper 1.2.1 падает с TypeError.
+  Пакет только в Docker (`requirements-voice.txt`), без него бот работает, голос — нет. Модель (~150 МБ) качается
+  с Hugging Face при первом старте в том `whisper-models` (не в `data/` — не попадает в бэкапы) и грузится в фоне
+  (`stt.preload`). Облачный контейнер Claude до huggingface.co не достаёт — проверять на ПК (`tools/check_ask.py --voice`).
 - **Sinoptik не сделан** — нет API. Региональная карта погоды — пропущена.
 - **WhatsApp/Viber не делаем** — платно (WhatsApp Business API, Viber-боты с 2024), для личного бота не стоит.
 - Тихие часы 23–7 по местному времени для рассылок «каждые N ч» и предупреждений.
@@ -136,7 +151,7 @@ MVP → выбор одноимённых городов → «Мои места
 /table (#5) → поля краткой сводки, Nominatim (#6) → /radar, /models, /review (#7) → сторож сервера (#8) →
 heartbeat (#9) → повтор рассылок (#10) → OpenWeatherMap (#11) → «Среднее» (#12) → языки ru/uk/en (#13) →
 английский README (#14) → CLAUDE.md (#15) → зимние предупреждения, «прогноз изменился»,
-бэкап в Telegram (#16) → давление, магнитные бури, FSM в файле (#17) → полная украинская локализация и выбор языка (#18) → исправления после проверки всего кода (02.12) → переименование мест (#22) → сравнение со вчера/год назад, «Дача», Dependabot (12.2026) → поездки `/trip` (04.12). Аватар бота нарисован (`/mnt/project-files/bot-icon/`), установлен через BotFather.
+бэкап в Telegram (#16) → давление, магнитные бури, FSM в файле (#17) → полная украинская локализация и выбор языка (#18) → исправления после проверки всего кода (02.12) → переименование мест (#22) → сравнение со вчера/год назад, «Дача», Dependabot (12.2026) → поездки `/trip` (04.12) → короткие вопросы текстом и голосом (#30). Аватар бота нарисован (`/mnt/project-files/bot-icon/`), установлен через BotFather.
 
 ## Что осталось / идеи
 Отложено (смысл появится только при многих пользователях): inline-режим, работа в группах, SQLite вместо

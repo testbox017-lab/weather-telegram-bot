@@ -4,6 +4,7 @@
 import asyncio
 import logging
 import os
+from datetime import datetime
 from html import escape
 
 from aiogram import F, Router
@@ -11,7 +12,10 @@ from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.types import BotCommandScopeChat, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
+import ask
 import core
+import i18n
+import stt
 from handlers import settings as settings_handlers
 from air import format_air, format_waqi
 from core import (BTN_HELP, BTN_NOW, BTN_WEEK, back_markup, choices, drop_prompt, for_city, help_text, keyboard, menu,
@@ -273,8 +277,105 @@ async def on_forecast_button(cb: CallbackQuery):
     await reply_for_place(cb.message, place, days, cb.from_user.id)
 
 
+# ---------- Короткие вопросы: «будет ли дождь в 18:00?» ----------
+
+async def question_place(user_id: int, asked: str) -> Place | None:
+    """Место из вопроса: сначала свои (Мои места, недавние) с учётом падежа, потом геокодер."""
+    own = ask.match_own(asked, core.saved.list(user_id) + core.last_places.recent(user_id))
+    if own:
+        return own
+    first = None  # ничего похожего по названию — тогда первое, что нашлось
+    for variant in ask.place_variants(asked):
+        try:
+            places, _obvious = await core.client.find_cities(variant)
+        except Exception:
+            logging.exception("geocoding error")
+            return None
+        word = variant.split()[-1]
+        fits = [p for p in places if ask.same_place_word(word, core.short_name(p.name).split()[-1])
+                or ask.same_place_word(asked.split()[-1], core.short_name(p.name).split()[-1])]
+        if fits:
+            return core.own_name(user_id, fits[0])
+        first = first or (places[0] if places else None)
+    return core.own_name(user_id, first) if first else None
+
+
+async def answer_question(m: Message, q: ask.Question) -> None:
+    """Ответ одной фразой. Место — из вопроса, иначе последнее (как у «🌤 Погода сейчас»)."""
+    uid = m.from_user.id
+    if q.place:
+        place = await question_place(uid, q.place)
+        if not place:
+            await m.answer(_("Не нашёл место «{q}» 🤷 Спросите иначе или напишите только название города.",
+                             q=escape(q.place)))
+            return
+    else:
+        place = core.last_places.get(uid)
+        if not place:
+            await m.answer(_(core.NO_PLACE), reply_markup=keyboard())
+            return
+    if q.topic == ask.GENERAL and not ask.timed(q):  # «какая погода в Москве?» — обычная сводка
+        await reply_for_place(m, place, 1, uid)
+        return
+    try:
+        data = await core.client.fetch(place, 2)
+        now = datetime.fromisoformat(data["current"]["time"])
+        need = ask.max_day(q, now)
+        if need > 2:
+            if need > 16:
+                raise ValueError("слишком далеко")
+            data = await core.client.fetch(place, need)
+    except Exception:
+        logging.exception("question error")
+        await m.answer(_("Не удалось получить погоду, попробуйте чуть позже 🙏"))
+        return
+    text = ask.answer(q, escape(core.short_name(place.name)), data)
+    if not text:
+        await m.answer(_("Не нашёл в прогнозе это время 🤷 Прогноз есть на 16 дней вперёд."))
+        return
+    if q.place:
+        core.last_places.set(uid, place)
+    await m.answer(text, reply_markup=back_markup(place))
+
+
+@router.message(F.voice)
+async def by_voice(m: Message):
+    """Голосовой вопрос: Whisper на сервере → текст → как будто его написали (вопрос или город)."""
+    if not stt.enabled():
+        await m.answer(_("🎙 Голосовые пока не распознаю — напишите вопрос текстом, например «будет ли дождь в 18:00?»"))
+        return
+    if (m.voice.duration or 0) > stt.MAX_SECONDS:
+        await m.answer(_("🎙 Слишком длинное голосовое — спросите коротко, до {n} секунд.", n=stt.MAX_SECONDS))
+        return
+    try:
+        await m.bot.send_chat_action(m.chat.id, "typing")
+        audio = await m.bot.download(m.voice)
+        text = stt.clean(await stt.transcribe(audio.read(), i18n.lang()))
+    except Exception:
+        logging.exception("voice error")
+        await m.answer(_("🎙 Не удалось распознать голосовое, попробуйте ещё раз или напишите текстом 🙏"))
+        return
+    if not text:
+        await m.answer(_("🎙 Ничего не расслышал — попробуйте ещё раз или напишите текстом."))
+        return
+    await m.answer(f"🎙 <i>{escape(text)}</i>")
+    q = ask.parse(text)
+    if q:
+        await answer_question(m, q)
+    elif len(text.split()) <= 4:  # «Киев», «Бахмач завтра» — как название города
+        await reply_for_city(m, text, 1)
+    else:
+        await m.answer(_("🤔 Не понял вопрос. Спросите, например: «будет ли дождь в 18:00?», "
+                         "«какая температура завтра утром?», «ветер в Киеве сейчас?»"))
+
+
 @router.message(F.text & ~F.text.startswith("/"))
 async def by_text(m: Message):
-    """Название города или координаты текстом. Ответы на вопросы бота (место, дата, время рассылки)
-    сюда не доходят: их забирают обработчики состояний в роутерах places, dates и subs."""
+    """Вопрос о погоде («будет ли дождь в 18:00?») или название города / координаты текстом.
+    Ответы на вопросы бота (место, дата, время рассылки) сюда не доходят: их забирают обработчики
+    состояний в роутерах places, dates и subs."""
+    q = ask.parse(m.text)
+    if q:
+        await answer_question(m, q)
+        return
     await reply_for_city(m, m.text, 1)
