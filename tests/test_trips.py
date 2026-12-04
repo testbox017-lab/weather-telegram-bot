@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 from aiogram import Bot
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.methods import SendMessage
+from aiogram.methods import EditMessageText, SendMessage
 from aiogram.types import CallbackQuery, Message, Update
 
 import test_flows as tf
@@ -310,7 +310,9 @@ async def test_list_show_and_delete_buttons(tg):
     await tg.press("tr:s:1")
     assert "Львов" in tg.session.texts()[-1]
     await tg.press("tr:d:1")
-    assert core.trips.list(tf.UID) == [] and await tg.state() == Input.trip.state  # список пуст — новая
+    edited = [m for m in tg.session.calls if isinstance(m, EditMessageText)]
+    assert edited[-1].text.startswith("🗑 Поездка удалена: Львов") and edited[-1].reply_markup is None
+    assert core.trips.list(tf.UID) == [] and await tg.state() is None  # новую поездку не навязываем
     await tg.press("tr:s:1")
     await tg.press("tr:s:oops")
 
@@ -336,3 +338,15 @@ async def test_reminder_failure_retried(tg, monkeypatch):
     monkeypatch.setattr(tg.bot, "send_message", boom)
     assert await trips_router.remind_due(tg.bot, kyiv(2026, 12, 19, 18)) == 0
     assert not core.trips.list(tf.UID)[0]["reminded"]  # не отметили — повторим на следующем круге
+
+
+@pytest.mark.asyncio
+async def test_saved_trip_has_delete_button_and_list_after_delete(tg):
+    await tg.send(f"/trip Львов {future(3)}")
+    await tg.send(f"/trip Львов {future(5)}")
+    sent = [m for m in tg.session.calls if isinstance(m, SendMessage) and "Поездка сохранена" in (m.text or "")]
+    for m in sent:
+        datas = [b.callback_data for row in m.reply_markup.inline_keyboard for b in row]
+        assert any(d.startswith("tr:d:") for d in datas)
+    await tg.press("tr:d:1")
+    assert "Ваши поездки" in tg.session.texts()[-1]  # осталась вторая — показываем список

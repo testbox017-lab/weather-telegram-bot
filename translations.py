@@ -1342,6 +1342,7 @@ T.update({
         "Можна зберегти не більше {n} поїздок — видаліть зайву в /trip",
         "You can save up to {n} trips — delete one you don't need in /trip"),
     "Поездка удалена": ("Поїздку видалено", "Trip deleted"),
+    "🗑 Поездка удалена: {title}": ("🗑 Поїздку видалено: {title}", "🗑 Trip deleted: {title}"),
     "🔔 <b>Завтра поездка!</b> Прогноз на каждый день:": ("🔔 <b>Завтра поїздка!</b> Прогноз на кожен день:",
                                                           "🔔 <b>Your trip starts tomorrow!</b> Forecast for every day:"),
     "➕ Новая поездка": ("➕ Нова поїздка", "➕ New trip"),

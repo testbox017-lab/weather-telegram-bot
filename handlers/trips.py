@@ -177,12 +177,14 @@ async def on_trip_button(cb: CallbackQuery, state: FSMContext):
     if kind == "d":
         removed = core.trips.remove(uid, trip_id)
         await cb.answer(_("Поездка удалена") if removed else _("Такой поездки уже нет"))
-        if removed:
+        if removed:  # само сообщение с прогнозом помечаем: без кнопок оно выглядело как живая поездка
             try:
-                await cb.message.edit_reply_markup(reply_markup=None)
+                await cb.message.edit_text(_("🗑 Поездка удалена: {title}", title=escape(tripmod.title(removed))),
+                                           reply_markup=None)
             except Exception:
                 pass
-            await show_list(cb.message, uid, state)
+            if core.trips.list(uid):
+                await show_list(cb.message, uid, state)
         return
     trip = core.trips.get(uid, trip_id)
     if trip is None:
