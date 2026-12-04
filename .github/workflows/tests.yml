@@ -17,8 +17,8 @@ jobs:
       matrix:
         python-version: ["3.12", "3.14"]   # 3.14 — как на сервере (Docker) и на Windows, 3.12 — для запуска без Docker (вариант B в DEPLOY.md)
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
@@ -32,7 +32,7 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build image (без публикации)
         run: docker build -t weather-bot:ci .
       - name: Import check on server Python
