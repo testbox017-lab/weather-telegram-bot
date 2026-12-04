@@ -1058,6 +1058,7 @@ T[(
     "• /review [город] или 📈 Итоги недели — погода за прошедшие 7 дней и насколько точным был прогноз на завтра. По воскресеньям в 20:00 бот присылает итоги сам (отключается в настройках)\n"
     "• /dacha [город] или 🏡 Дача — заморозки на неделю, осадки за прошлую и следующую неделю, влажность и температура почвы и нужен ли полив\n"
     "• В сводке на сегодня и на дату есть строка 📈 «как обычно в этот день» — норма за 1991–2020, а в сводке на сегодня — сравнение со вчера и с этим днём год назад\n"
+    "• /trip или 🧳 Поездка под прогнозом — город или маршрут и даты: <i>Львов 20.12–25.12</i>, <i>Киев 20–22.12; Львов 22.12–25.12</i>. Прогноз на каждый день, что взять с собой, а накануне в 18:00 бот пришлёт прогноз сам\n"
     "\n"
     "Кроме городов можно искать горы, станции, озёра и достопримечательности: «Говерла», «озеро Свитязь»\n"
     "\n"
@@ -1113,6 +1114,7 @@ T[(
         "• /review [місто] або 📈 Підсумки тижня — погода за минулі 7 днів і наскільки точним був прогноз на завтра. Щонеділі о 20:00 бот надсилає підсумки сам (вимикається в налаштуваннях)\n"
         "• /dacha [місто] або 🏡 Дача — заморозки на тиждень, опади за минулий і наступний тиждень, вологість і температура ґрунту та чи потрібен полив\n"
         "• У зведенні на сьогодні й на дату є рядок 📈 «як зазвичай цього дня» — норма за 1991–2020, а у зведенні на сьогодні — порівняння з учора і з цим днем рік тому\n"
+        "• /trip або 🧳 Поїздка під прогнозом — місто або маршрут і дати: <i>Львів 20.12–25.12</i>, <i>Київ 20–22.12; Львів 22.12–25.12</i>. Прогноз на кожен день, що взяти з собою, а напередодні о 18:00 бот надішле прогноз сам\n"
         "\n"
         "Крім міст можна шукати гори, станції, озера й пам'ятки: «Говерла», «озеро Світязь»\n"
         "\n"
@@ -1168,6 +1170,7 @@ T[(
         "• /review [city] or 📈 Week in review — the past 7 days' weather and how accurate the next-day forecast was. On Sundays at 20:00 the bot sends the review by itself (can be turned off in settings)\n"
         "• /dacha [city] or 🏡 Garden — frost for the week, precipitation for the past and next week, soil moisture and temperature, and whether to water\n"
         "• Today's and date summaries include a 📈 “normal for this day” line — the 1991–2020 average; today's summary also compares with yesterday and with this day a year ago\n"
+        "• /trip or 🧳 Trip under a forecast — a city or a route and dates: <i>Lviv 20.12–25.12</i>, <i>Kyiv 20–22.12; Lviv 22.12–25.12</i>. A forecast for every day, what to pack, and the evening before at 18:00 the bot sends the forecast by itself\n"
         "\n"
         "Besides cities you can search for mountains, stations, lakes and landmarks: “Hoverla”, “Svitiaz lake”\n"
         "\n"
@@ -1176,3 +1179,76 @@ T[(
         "{ping} or /ping — check the connection: bot server, Telegram, Open-Meteo, schedules"
     ),
 )
+
+# ---------- Поездки (trips.py, handlers/trips.py) ----------
+T.update({
+    "Поездка: прогноз на каждый день": ("Поїздка: прогноз на кожен день", "Trip: a forecast for every day"),
+    "🧳 Поездка": ("🧳 Поїздка", "🧳 Trip"),
+    "Напишите город и даты поездки, например <code>Львов 20.12–25.12</code>, <code>Львов 20–25.12</code>, "
+    "<code>Одесса завтра</code> или <code>Киев 20.12 на 3 дня</code>.\n"
+    "Маршрут — через «;»: <code>Киев 20.12–22.12; Львов 22.12–25.12</code>": (
+        "Напишіть місто й дати поїздки, наприклад <code>Львів 20.12–25.12</code>, <code>Львів 20–25.12</code>, "
+        "<code>Одеса завтра</code> або <code>Київ 20.12 на 3 дні</code>.\n"
+        "Маршрут — через «;»: <code>Київ 20.12–22.12; Львів 22.12–25.12</code>",
+        "Send a city and trip dates, e.g. <code>Lviv 20.12–25.12</code>, <code>Lviv 20–25.12</code>, "
+        "<code>Odesa tomorrow</code> or <code>Kyiv 20.12 3 days</code>.\n"
+        "A route — separated by “;”: <code>Kyiv 20.12–22.12; Lviv 22.12–25.12</code>"),
+    "Напишите даты поездки в «{name}», например <code>20.12–25.12</code>, <code>20–25.12</code> или "
+    "<code>завтра</code>": (
+        "Напишіть дати поїздки до «{name}», наприклад <code>20.12–25.12</code>, <code>20–25.12</code> або "
+        "<code>завтра</code>",
+        "Send the trip dates for “{name}”, e.g. <code>20.12–25.12</code>, <code>20–25.12</code> or "
+        "<code>tomorrow</code>"),
+    "🧳 <b>Ваши поездки</b> — нажмите, чтобы увидеть прогноз. Накануне начала в {h}:00 пришлю прогноз сам.": (
+        "🧳 <b>Ваші поїздки</b> — натисніть, щоб побачити прогноз. Напередодні початку о {h}:00 надішлю прогноз сам.",
+        "🧳 <b>Your trips</b> — tap one to see the forecast. The evening before, at {h}:00, I'll send it myself."),
+    "✅ Поездка сохранена.": ("✅ Поїздку збережено.", "✅ Trip saved."),
+    "Накануне в {h}:00 пришлю прогноз ещё раз.": ("Напередодні о {h}:00 надішлю прогноз ще раз.",
+                                                   "The evening before, at {h}:00, I'll send the forecast again."),
+    "Такой поездки уже нет": ("Такої поїздки вже немає", "This trip no longer exists"),
+    "Можно сохранить не больше {n} поездок — удалите ненужную в /trip": (
+        "Можна зберегти не більше {n} поїздок — видаліть зайву в /trip",
+        "You can save up to {n} trips — delete one you don't need in /trip"),
+    "Поездка удалена": ("Поїздку видалено", "Trip deleted"),
+    "🔔 <b>Завтра поездка!</b> Прогноз на каждый день:": ("🔔 <b>Завтра поїздка!</b> Прогноз на кожен день:",
+                                                          "🔔 <b>Your trip starts tomorrow!</b> Forecast for every day:"),
+    "➕ Новая поездка": ("➕ Нова поїздка", "➕ New trip"),
+    "🧳 Мои поездки": ("🧳 Мої поїздки", "🧳 My trips"),
+    "Не понял даты. Примеры: <code>Львов 20.12–25.12</code>, <code>Львов 20–25.12</code>, "
+    "<code>Одесса завтра</code>, <code>Киев 20.12 на 3 дня</code>, маршрут — через «;»: "
+    "<code>Киев 20.12–22.12; Львов 22.12–25.12</code>": (
+        "Не зрозумів дати. Приклади: <code>Львів 20.12–25.12</code>, <code>Львів 20–25.12</code>, "
+        "<code>Одеса завтра</code>, <code>Київ 20.12 на 3 дні</code>, маршрут — через «;»: "
+        "<code>Київ 20.12–22.12; Львів 22.12–25.12</code>",
+        "I didn't get the dates. Examples: <code>Lviv 20.12–25.12</code>, <code>Lviv 20–25.12</code>, "
+        "<code>Odesa tomorrow</code>, <code>Kyiv 20.12 3 days</code>, a route — separated by “;”: "
+        "<code>Kyiv 20.12–22.12; Lviv 22.12–25.12</code>"),
+    "Эти даты уже прошли — укажите будущие": ("Ці дати вже минули — вкажіть майбутні",
+                                              "These dates are already past — give future ones"),
+    "Слишком длинная поездка: не больше {n} дней": ("Задовга поїздка: не більше {n} днів",
+                                                     "The trip is too long: {n} days at most"),
+    "Так далеко вперёд не загадываю: не дальше чем через год": ("Так далеко наперед не загадую: не далі ніж за рік",
+                                                                 "That's too far ahead: within a year at most"),
+    "В маршруте может быть не больше {n} городов": ("У маршруті може бути не більше {n} міст",
+                                                     "A route can have up to {n} cities"),
+    "В маршруте у каждого города должны быть свои даты: <code>Киев 20.12–22.12; Львов 22.12–25.12</code>": (
+        "У маршруті кожне місто має мати свої дати: <code>Київ 20.12–22.12; Львів 22.12–25.12</code>",
+        "Every city in a route needs its own dates: <code>Kyiv 20.12–22.12; Lviv 22.12–25.12</code>"),
+    "🎒 С собой: {items}": ("🎒 Із собою: {items}", "🎒 Pack: {items}"),
+    "🧳 <b>Поездка:</b> {title}": ("🧳 <b>Поїздка:</b> {title}", "🧳 <b>Trip:</b> {title}"),
+    "мм": ("мм", "mm"),
+    "💨 порывы {g} м/с": ("💨 пориви {g} м/с", "💨 gusts {g} m/s"),
+    "💨 ветер {w} м/с": ("💨 вітер {w} м/с", "💨 wind {w} m/s"),
+    "одежда и на жару": ("одяг і на спеку", "clothes for the heat too"),
+    "зонт (осадки: {n} из {total} дн.)": ("парасолька (опади: {n} з {total} дн.)",
+                                          "umbrella (precipitation on {n} of {total} days)"),
+    "Завтра в путь!": ("Завтра в дорогу!", "You set off tomorrow!"),
+    "До начала: {n} дн.": ("До початку: {n} дн.", "Starts in {n} days"),
+    "День {n} из {total}": ("День {n} з {total}", "Day {n} of {total}"),
+    "⚠️ Прогноз сейчас не получить, попробуйте «🔄 Обновить» чуть позже": (
+        "⚠️ Прогноз зараз не отримати, спробуйте «🔄 Оновити» трохи пізніше",
+        "⚠️ Can't get the forecast right now, try “🔄 Refresh” a bit later"),
+    "⏳ {days}: прогноз появится {when}": ("⏳ {days}: прогноз з'явиться {when}",
+                                          "⏳ {days}: the forecast will be available on {when}"),
+    "— нет данных": ("— немає даних", "— no data"),
+})

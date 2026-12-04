@@ -1,6 +1,6 @@
 """Погодный Telegram-бот. Запуск: python bot.py (токен в .env)
 
-Обработчики разложены по роутерам в handlers/: places, dates, subs, settings и weather;
+Обработчики разложены по роутерам в handlers/: places, dates, subs, settings, extras, trips и weather;
 общее (хранилища, клиент Open-Meteo, кнопки, состояния ожидания ввода) — в core.py.
 """
 import asyncio
@@ -17,12 +17,12 @@ import databackup
 import fsmstore
 import health
 from core import CurrentUserMiddleware, ResetInputMiddleware
-from handlers import dates, extras, places, settings, subs, weather
+from handlers import dates, extras, places, settings, subs, trips, weather
 from handlers.settings import alert_checker
 from handlers.subs import scheduler
 from weather import WeatherClient
 
-ROUTERS = (places.router, dates.router, subs.router, settings.router, extras.router,
+ROUTERS = (places.router, dates.router, subs.router, settings.router, extras.router, trips.router,
            weather.router)  # weather последним: его обработчик текста ловит всё остальное
 
 
@@ -54,7 +54,7 @@ async def main():
         core.client = WeatherClient(session)
         core.client.model_hook = lambda: core.prefs.current()["model"]
         tasks = [asyncio.create_task(scheduler(bot)), asyncio.create_task(alert_checker(bot)),
-                 asyncio.create_task(extras.forecast_logger(bot)),
+                 asyncio.create_task(extras.forecast_logger(bot)), asyncio.create_task(trips.trip_reminder(bot)),
                  asyncio.create_task(health.heartbeat_loop(bot, core.DATA_DIR / health.HEARTBEAT_FILE)),
                  asyncio.create_task(databackup.backup_loop(bot, core.DATA_DIR))]
         try:
