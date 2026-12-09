@@ -20,7 +20,7 @@ import health
 import owm
 import stats
 from alerts import ALERT_LIMIT, CHECK_EVERY, KINDS, Alerts, check_all
-from core import (BTN_ALERTS, BTN_PING, BTN_SETTINGS, NO_PLACE, alerts, keyboard, last_places, menu, place_name, prefs,
+from core import (BTN_ALERTS, BTN_MORE, BTN_PING, BTN_SETTINGS, NO_PLACE, alerts, keyboard, last_places, menu, place_name, prefs,
                   subs, with_place)
 from i18n import LANGS, _
 from prefs import AIR_SOURCES, CHOICES, MODELS, REVIEW
@@ -442,3 +442,47 @@ async def on_ping_button(cb: CallbackQuery):
 
 
 
+
+
+# ---------- «➕ Ещё»: отчёты для последнего места и команды владельца ----------
+
+def more_view(user_id: int, chat_id: int) -> tuple[str, InlineKeyboardMarkup | None]:
+    """Кнопки тех отчётов, что есть только под прогнозом, — для последнего места; владельцу ещё /backup и /stats."""
+    b = InlineKeyboardButton
+    rows: list[list[InlineKeyboardButton]] = []
+    place = core.last_places.get(user_id)
+    if place:
+        ll = f"{place.lat:.3f}:{place.lon:.3f}"
+        reports = [b(text=_("🌫 Воздух"), callback_data=f"aq:{ll}")] if core.prefs.get(user_id)["air"] != "off" else []
+        reports += [b(text=_("🏖 Выходные"), callback_data=f"we:{ll}"), b(text=_("📋 Таблица"), callback_data=f"tb:{ll}"),
+                    b(text=_("🛰 Радар"), callback_data=f"rd:{ll}"), b(text=_("🧪 Модели"), callback_data=f"md:{ll}"),
+                    b(text=_("📈 Итоги недели"), callback_data=f"rv:{ll}"), b(text=_("🏡 Дача"), callback_data=f"da:{ll}")]
+        rows += [reports[i:i + 2] for i in range(0, len(reports), 2)]
+        text = _("➕ <b>Ещё</b> для «{name}» — нажмите, что показать:", name=escape(place.name))
+    else:
+        text = _("➕ <b>Ещё</b>: сначала выберите место — напишите город или нажмите «📍 Моя геолокация».")
+    if core.saved.list(user_id):
+        rows.append([b(text=_("📊 Сравнить"), callback_data="pl:cmp")])
+    if databackup.owner(core.DATA_DIR) == chat_id:
+        rows.append([b(text=_("💾 Бэкап"), callback_data="mo:backup"), b(text=_("📊 Статистика"), callback_data="mo:stats")])
+    return text, InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
+
+
+@router.message(menu(BTN_MORE))
+async def btn_more(m: Message):
+    text, markup = more_view(m.from_user.id, m.chat.id)
+    await m.answer(text, reply_markup=markup)
+
+
+@router.callback_query(F.data.startswith("mo:"))
+async def on_more_button(cb: CallbackQuery):
+    if not isinstance(cb.message, Message):
+        await cb.answer(_("Кнопка устарела"), show_alert=True)
+        return
+    action = cb.data[3:]
+    if action not in ("backup", "stats"):
+        await cb.answer(_("Кнопка устарела"), show_alert=True)
+        return
+    await cb.answer()
+    # те же команды: проверка владельца — по чату сообщения с кнопкой (личный чат с пользователем)
+    await (backup_cmd if action == "backup" else stats_cmd)(cb.message)

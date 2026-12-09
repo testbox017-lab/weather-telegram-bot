@@ -1192,7 +1192,8 @@ T[(
     "\n"
     "🌐 /language — язык: русский, українська, English\n\n{settings} или /settings — язык, модель прогноза (Авто, ECMWF, ICON, GFS), источник качества воздуха (Open-Meteo, станции WAQI или выключено), что показывать в краткой сводке рассылок и итоги недели\n"
     "\n"
-    "{ping} или /ping — проверить связь: сервер бота, Telegram, Open-Meteo, рассылки"
+    "{ping} или /ping — проверить связь: сервер бота, Telegram, Open-Meteo, рассылки\n\n"
+    "{more} — все отчёты для последнего места кнопками: воздух, выходные, таблица, радар, модели, итоги недели, дача"
 )] = (
     (
         "Я показую погоду 🌦\n"
@@ -1250,7 +1251,8 @@ T[(
         "\n"
         "🌐 /language — мова: русский, українська, English\n\n{settings} або /settings — мова, модель прогнозу (Авто, ECMWF, ICON, GFS), джерело якості повітря (Open-Meteo, станції WAQI або вимкнено), що показувати в короткому зведенні розсилок і підсумки тижня\n"
         "\n"
-        "{ping} або /ping — перевірити зв'язок: сервер бота, Telegram, Open-Meteo, розсилки"
+        "{ping} або /ping — перевірити зв'язок: сервер бота, Telegram, Open-Meteo, розсилки\n\n"
+        "{more} — усі звіти для останнього місця кнопками: повітря, вихідні, таблиця, радар, моделі, підсумки тижня, дача"
     ),
     (
         "I show the weather 🌦\n"
@@ -1308,7 +1310,8 @@ T[(
         "\n"
         "🌐 /language — language: русский, українська, English\n\n{settings} or /settings — language, forecast model (Auto, ECMWF, ICON, GFS), air quality source (Open-Meteo, WAQI stations or off), what to show in short scheduled summaries, and the week in review\n"
         "\n"
-        "{ping} or /ping — check the connection: bot server, Telegram, Open-Meteo, schedules"
+        "{ping} or /ping — check the connection: bot server, Telegram, Open-Meteo, schedules\n\n"
+        "{more} — all reports for the last place as buttons: air, weekend, table, radar, models, weekly review, dacha"
     ),
 )
 
@@ -1347,6 +1350,15 @@ T.update({
                                                           "🔔 <b>Your trip starts tomorrow!</b> Forecast for every day:"),
     "➕ Новая поездка": ("➕ Нова поїздка", "➕ New trip"),
     "🧳 Мои поездки": ("🧳 Мої поїздки", "🧳 My trips"),
+    "➕ Ещё": ("➕ Ще", "➕ More"),
+    "кнопки: ➕ ещё": ("кнопки: ➕ ще", "buttons: ➕ more"),
+    "➕ <b>Ещё</b> для «{name}» — нажмите, что показать:": ("➕ <b>Ще</b> для «{name}» — натисніть, що показати:",
+                                                         "➕ <b>More</b> for “{name}” — tap what to show:"),
+    "➕ <b>Ещё</b>: сначала выберите место — напишите город или нажмите «📍 Моя геолокация».": (
+        "➕ <b>Ще</b>: спочатку виберіть місце — напишіть місто або натисніть «📍 Моя геолокація».",
+        "➕ <b>More</b>: pick a place first — type a city or tap “📍 My location”."),
+    "💾 Бэкап": ("💾 Бекап", "💾 Backup"),
+    "📊 Статистика": ("📊 Статистика", "📊 Statistics"),
     "Не понял даты. Примеры: <code>Львов 20.12–25.12</code>, <code>Львов 20–25.12</code>, "
     "<code>Одесса завтра</code>, <code>Киев 20.12 на 3 дня</code>, маршрут — через «;»: "
     "<code>Киев 20.12–22.12; Львов 22.12–25.12</code>": (
