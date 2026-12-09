@@ -74,6 +74,7 @@ BTN_PING = N_("📡 Связь")
 BTN_ALERTS = N_("⚠️ Предупреждения")
 BTN_SETTINGS = N_("⚙️ Настройки")
 BTN_TRIPS = N_("🧳 Мои поездки")
+BTN_MORE = N_("➕ Ещё")  # отчёты для последнего места (воздух, радар, дача…) и команды владельца
 NO_PLACE = N_("Напишите название города или нажмите «📍 Моя геолокация»")
 ASK_PLACE = N_("Отправьте название города, координаты (например <code>51.18, 32.83</code>) "
                "или геолокацию — добавлю в «Мои места»")
@@ -93,7 +94,8 @@ def keyboard() -> ReplyKeyboardMarkup:
             [b(text=_(BTN_WEEK)), b(text=_(BTN_DATE))],
             [b(text=_(BTN_PLACES)), b(text=_(BTN_TRIPS))],
             [b(text=_(BTN_SUBS)), b(text=_(BTN_ALERTS))],
-            [b(text=_(BTN_SETTINGS)), b(text=_(BTN_PING)), b(text=_(BTN_HELP))],
+            [b(text=_(BTN_MORE)), b(text=_(BTN_SETTINGS))],
+            [b(text=_(BTN_PING)), b(text=_(BTN_HELP))],
         ],
         resize_keyboard=True,
         is_persistent=True,
@@ -164,7 +166,8 @@ HELP = N_(
     "{settings} или /settings — язык, модель прогноза (Авто, ECMWF, ICON, GFS), "
     "источник качества воздуха "
     "(Open-Meteo, станции WAQI или выключено), что показывать в краткой сводке рассылок и итоги недели\n\n"
-    "{ping} или /ping — проверить связь: сервер бота, Telegram, Open-Meteo, рассылки"
+    "{ping} или /ping — проверить связь: сервер бота, Telegram, Open-Meteo, рассылки\n\n"
+    "{more} — все отчёты для последнего места кнопками: воздух, выходные, таблица, радар, модели, итоги недели, дача"
 )
 
 
@@ -199,7 +202,7 @@ async def answer_long(m: Message, text: str, **kw) -> None:
 def help_text() -> str:
     return _(HELP, geo=_(BTN_GEO), now=_(BTN_NOW), week=_(BTN_WEEK), places=_(BTN_PLACES), fav_limit=FAV_LIMIT,
              date=_(BTN_DATE), subs=_(BTN_SUBS), sub_limit=SUB_LIMIT, alerts=_(BTN_ALERTS), alert_limit=ALERT_LIMIT,
-             settings=_(BTN_SETTINGS), ping=_(BTN_PING))
+             settings=_(BTN_SETTINGS), ping=_(BTN_PING), more=_(BTN_MORE))
 
 
 COMMANDS = [
@@ -247,7 +250,7 @@ class Input(StatesGroup):
 
 
 MENU_KEYS = (BTN_GEO, BTN_NOW, BTN_WEEK, BTN_HELP, BTN_PLACES, BTN_DATE, BTN_SUBS, BTN_PING, BTN_ALERTS, BTN_SETTINGS,
-             BTN_TRIPS)
+             BTN_TRIPS, BTN_MORE)
 MENU_BUTTONS = tuple(v for b in MENU_KEYS for v in sorted(variants(b)))  # на всех языках
 # Текст, который считается ответом на вопрос бота: не команда и не кнопка меню
 INPUT_TEXT = F.text & ~F.text.startswith("/") & ~F.text.in_(MENU_BUTTONS)

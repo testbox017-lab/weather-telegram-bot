@@ -26,7 +26,7 @@ CALLBACK_GROUPS = {
     "w": "place", "r": "refresh", "hr": "hourly", "pk": "pick", "fa": "places", "pl": "places",
     "su": "subs", "sb": "subs", "sh": "subs", "st": "subs", "si": "subs", "al": "alerts", "cfg": "settings",
     "rd": "radar", "md": "models", "rv": "review", "aq": "air", "we": "weekend", "tb": "table",
-    "c": "date", "d": "date", "pg": "ping", "da": "dacha", "tr": "trips",
+    "c": "date", "d": "date", "pg": "ping", "da": "dacha", "tr": "trips", "mo": "more",
 }
 NAMES = {
     TEXT: N_("город или координаты текстом"),
@@ -50,6 +50,7 @@ NAMES = {
     "cb:ping": N_("кнопка: связь"),
     "cb:dacha": N_("кнопка: дача"),
     "cb:trips": N_("кнопки: поездки"),
+    "cb:more": N_("кнопки: ➕ ещё"),
     "cb:other": N_("другие кнопки"),
 }
 

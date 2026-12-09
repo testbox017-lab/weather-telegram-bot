@@ -693,3 +693,75 @@ def test_split_text():
     assert parts == ["a" * 30 + "\n\n" + "b" * 30, "c" * 30]
     assert core.split_text("x" * 25, limit=10) == ["x" * 10, "x" * 10, "x" * 5]
     assert all(len(p) <= 10 for p in core.split_text("aaaa\nbbbbbbbb\ncc", limit=10))
+
+
+# ---------- «➕ Ещё» ----------
+
+def _more_buttons(session):
+    from aiogram.methods import SendMessage
+
+    sent = [c for c in session.calls if isinstance(c, SendMessage) and "Ещё" in (c.text or "")][-1]
+    rows = sent.reply_markup.inline_keyboard if sent.reply_markup else []
+    return sent.text, {b.text: b.callback_data for row in rows for b in row}
+
+
+def test_more_button_in_menu():
+    from i18n import use
+
+    texts = [b.text for row in core.keyboard().keyboard for b in row]
+    assert "➕ Ещё" in texts and "⚙️ Настройки" in texts and "📡 Связь" in texts and "❓ Помощь" in texts
+    with use("en"):
+        assert "➕ More" in [b.text for row in core.keyboard().keyboard for b in row]
+
+
+@pytest.mark.asyncio
+async def test_more_shows_reports_for_last_place(tg, monkeypatch):
+    monkeypatch.setenv("ADMIN_CHAT_ID", "1")  # не владелец
+    core.last_places.set(UID, BAKHMACH)
+    await tg.send("➕ Ещё")
+    text, buttons = _more_buttons(tg.session)
+    assert "Бахмач" in text
+    ll = "51.180:32.830"
+    assert buttons == {"🌫 Воздух": f"aq:{ll}", "🏖 Выходные": f"we:{ll}", "📋 Таблица": f"tb:{ll}",
+                       "🛰 Радар": f"rd:{ll}", "🧪 Модели": f"md:{ll}", "📈 Итоги недели": f"rv:{ll}",
+                       "🏡 Дача": f"da:{ll}"}
+    core.prefs.set(UID, "air", "off")  # воздух выключен в /settings — кнопки нет
+    core.saved.add(UID, BAKHMACH)
+    await tg.send("➕ Ещё")
+    _text, buttons = _more_buttons(tg.session)
+    assert "🌫 Воздух" not in buttons and buttons["📊 Сравнить"] == "pl:cmp"
+    assert "💾 Бэкап" not in buttons and "📊 Статистика" not in buttons
+
+
+@pytest.mark.asyncio
+async def test_more_without_place_and_on_other_language(tg, monkeypatch):
+    monkeypatch.setenv("ADMIN_CHAT_ID", "1")
+    await tg.send("➕ More")  # нажатие узнаётся на любом языке
+    text = tg.session.texts()[-1]
+    assert "сначала выберите место" in text
+
+
+@pytest.mark.asyncio
+async def test_more_owner_buttons_backup_and_stats(tg, monkeypatch, tmp_path):
+    import databackup
+    import stats
+
+    monkeypatch.setenv("ADMIN_CHAT_ID", str(UID))
+    monkeypatch.setattr(core, "usage", stats.Usage(tmp_path))
+    await tg.send("➕ Ещё")
+    _text, buttons = _more_buttons(tg.session)
+    assert buttons["💾 Бэкап"] == "mo:backup" and buttons["📊 Статистика"] == "mo:stats"
+    await tg.press("mo:stats")
+    assert "Статистика бота" in tg.session.texts()[-1]
+    sent = []
+
+    async def fake_backup(bot, chat_id, data_dir, now):
+        sent.append(chat_id)
+        return True
+
+    monkeypatch.setattr(databackup, "send_backup", fake_backup)
+    await tg.press("mo:backup")
+    assert sent == [UID]
+    monkeypatch.setenv("ADMIN_CHAT_ID", "1")  # старая кнопка у не-владельца — отказ, как у команды
+    await tg.press("mo:stats")
+    assert tg.session.texts()[-1] == "Эта команда только для владельца бота"
