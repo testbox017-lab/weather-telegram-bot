@@ -202,6 +202,9 @@ async def on_trip_button(cb: CallbackQuery, state: FSMContext):
 
 # ---------- Напоминание накануне ----------
 
+REMIND_TRIES = 3  # столько попыток отправить напоминание (раз в пару минут), потом — больше не пытаться
+_failures: dict[tuple[int, int], int] = {}
+
 async def remind_due(bot: Bot, now: datetime) -> int:
     """Прислать прогноз поездкам, которые начинаются завтра. Возвращает, сколько отправлено."""
     sent = 0
@@ -212,12 +215,20 @@ async def remind_due(bot: Bot, now: datetime) -> int:
                 await trip_text(trip, now.date())
             await bot.send_message(uid, text, reply_markup=trip_markup(trip))
             core.trips.mark_reminded(uid, trip["id"])  # только после отправки: сбой — повторим через пару минут
+            _failures.pop((uid, trip["id"]), None)
             sent += 1
         except TelegramForbiddenError:
             logging.info("пользователь %s заблокировал бота — удаляю поездки", uid)
             core.trips.remove_all(uid)
-        except Exception:
-            logging.exception("ошибка напоминания о поездке для %s", uid)
+        except Exception as e:
+            key = (uid, trip["id"])
+            _failures[key] = _failures.get(key, 0) + 1
+            if _failures[key] < REMIND_TRIES:  # сбой связи с Telegram — повторим через пару минут
+                logging.warning("напоминание о поездке для %s не отправлено (%s), повторю", uid, type(e).__name__)
+            else:  # не повторять до 23:00 каждые 2 минуты
+                logging.exception("напоминание о поездке для %s не отправлено после %d попыток", uid, REMIND_TRIES)
+                core.trips.mark_reminded(uid, trip["id"])
+                _failures.pop(key, None)
         finally:
             current_user.reset(token)
     return sent

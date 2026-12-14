@@ -73,6 +73,65 @@ HOUR_RE = re.compile(rf"(?:(?:^|\s)(?P<prep>в|во|о|об|к|на|около|�
                      rf"(?P<word>час(?:а|ов)?|годин[аиі]?|h|o'clock)?\s*(?P<suf>{SUFFIX[1:-1]})?(?=\W|$)")
 
 
+# ---------- Даты: «20.12», «20.12.2026», «31 декабря», «31 грудня», «December 31» ----------
+
+MONTH_STEMS = [("январ", "січн", "jan"), ("феврал", "лют", "feb"), ("март", "берез", "mar"), ("апрел", "квіт", "apr"),
+               ("мая", "май", "травн", "may"), ("июн", "червн", "jun"), ("июл", "липн", "jul"),
+               ("август", "серпн", "aug"), ("сентябр", "вересн", "sep"), ("октябр", "жовтн", "oct"),
+               ("ноябр", "листопад", "nov"), ("декабр", "грудн", "dec")]
+NUM_DATE_RE = re.compile(r"(?<![\d.,:/])(\d{1,2})[./](\d{1,2})(?:[./](\d{4}|\d{2}))?(?![\d:]|[.,/]\d)")
+DAY_MONTH_RE = re.compile(r"(?<![\d.,:])(\d{1,2})(?:-?(?:го|е|st|nd|rd|th))?\s+([a-zа-яёіїєґ]+)")
+MONTH_DAY_RE = re.compile(r"(?<![\w])([a-zа-яёіїєґ]+)\s+(\d{1,2})(?:st|nd|rd|th)?(?![\d:.,]\d|\d)")
+# после этих слов «20.12» — скорее время 20:12, чем дата
+TIME_PREPS = {"в", "во", "о", "об", "к", "около", "близько", "at", "around", "about", "до", "с", "з", "from",
+              "until", "till", "by", "после", "після", "after"}
+
+
+def _month_of(word: str) -> int | None:
+    if len(word) < 3:
+        return None
+    for i, stems in enumerate(MONTH_STEMS, 1):
+        if word in ("май", "мая", "may") and i != 5:
+            continue
+        if word.startswith(stems):
+            return i
+    return None
+
+
+def find_date(low: str) -> tuple[tuple[int, int], tuple[int, int, int | None]] | None:
+    """Дата в тексте (уже norm()): (позиция, (день, месяц, год или None)) или None."""
+    for m in DAY_MONTH_RE.finditer(low):
+        month = _month_of(m.group(2))
+        if month and 1 <= int(m.group(1)) <= 31:
+            return m.span(), (int(m.group(1)), month, None)
+    for m in MONTH_DAY_RE.finditer(low):
+        month = _month_of(m.group(1))
+        if month and 1 <= int(m.group(2)) <= 31 and m.group(1) not in TIME_PREPS:
+            return m.span(), (int(m.group(2)), month, None)
+    for m in NUM_DATE_RE.finditer(low):
+        d, mo, y = m.groups()
+        if not (1 <= int(d) <= 31 and 1 <= int(mo) <= 12):
+            continue
+        before = low[:m.start()].split()
+        if y is None and before and before[-1] in TIME_PREPS:  # «в 20.12» — время
+            continue
+        year = None if y is None else int(y) + (2000 if len(y) == 2 else 0)
+        return m.span(), (int(d), int(mo), year)
+    return None
+
+
+def to_date(dmy: tuple[int, int, int | None], today: date) -> date | None:
+    """(день, месяц, год) → дата; без года дата, прошедшая больше месяца назад, — следующий год."""
+    d, mo, y = dmy
+    try:
+        day = date(y or today.year, mo, d)
+        if y is None and day < today - timedelta(days=31):
+            day = date(today.year + 1, mo, d)
+    except ValueError:
+        return None
+    return day
+
+
 @dataclass
 class Question:
     topic: str
@@ -83,6 +142,7 @@ class Question:
     single: bool = False              # спрашивают про один час
     period: str | None = None
     until: bool = False               # «до 18:00» — от текущего часа
+    date: tuple[int, int, int | None] | None = None  # «20.12», «31 декабря» → (день, месяц, год или None)
     place: str = ""
     words: list[str] = field(default_factory=list)
 
@@ -123,13 +183,29 @@ def _weekday_of(word: str) -> int | None:
     return None
 
 
+PLACE_ENDINGS = ("ск", "цк", "ое", "ово", "ево", "ино", "ичи", "поль", "град", "бург", "вка", "ївка", "ець")
+
+
+def _place_like(original: str, following: str) -> bool:
+    """«Снежное», «Морозовск», «Тепловка» с большой буквы — название места, а не тема вопроса.
+    Но «Холодное утро?» — тема: за словом идёт часть суток."""
+    word = norm(original)
+    return original[:1].isupper() and word.endswith(PLACE_ENDINGS) and not _period_of(following)
+
+
 def parse(text: str) -> Question | None:
     """Вопрос о погоде или None. Ничего не спрашивает у сети и не зависит от текущего времени."""
     if not text or len(text) > 160 or text.lstrip().startswith("/"):
         return None
     low = norm(text.strip())
     q = Question(topic="")
-    spans: list[tuple[int, int]] = []  # куски с временем — их слова не место и не тема
+    spans: list[tuple[int, int]] = []  # куски с датой и временем — их слова не место и не тема
+
+    found = find_date(low)
+    if found:
+        (a, b), q.date = found
+        spans.append((a, b))
+        low = low[:a] + " " * (b - a) + low[b:]  # «20.12» не должно стать временем 20:12
 
     m = RANGE_RE.search(low)
     if m:
@@ -192,7 +268,8 @@ def parse(text: str) -> Question | None:
             q.period, kind = _period_of(word), "period"
         elif word.isdigit() or word in STOP:
             kind = "stop"
-        elif _topic_of(word) and not (after_prep and original[:1].isupper()):  # «в Снежном» — место
+        elif _topic_of(word) and not (after_prep and original[:1].isupper()) \
+                and not _place_like(original, tokens[i + 1][0] if i + 1 < len(tokens) else ""):  # «в Снежном» — место
             topics.append(_topic_of(word))
             kind = "topic"
         if kind:
@@ -220,7 +297,8 @@ def parse(text: str) -> Question | None:
 
 def timed(q: Question) -> bool:
     """Спросили про конкретное время (час, часть суток, день, «сейчас»)."""
-    return q.hours is not None or q.period is not None or q.day is not None or q.weekday is not None or q.now
+    return (q.hours is not None or q.period is not None or q.day is not None or q.weekday is not None or q.now
+            or q.date is not None)
 
 
 # ---------- Ответ ----------
@@ -272,6 +350,9 @@ def resolve(q: Question, now: datetime) -> tuple[list[datetime], str]:
     hour0 = now.replace(minute=0, second=0, microsecond=0)
     today = hour0.replace(hour=0)
     day = q.day
+    if q.date is not None:
+        when = to_date(q.date, now.date())
+        day = (when - now.date()).days if when else day
     if day is None and q.weekday is not None:
         day = (q.weekday - now.weekday()) % 7
     if q.now and q.hours is None and q.period is None and not day:
@@ -287,10 +368,10 @@ def resolve(q: Question, now: datetime) -> tuple[list[datetime], str]:
         start, end = PERIOD_HOURS[q.period]
     if day is None:  # день не назван: прошедший час или часть суток — это уже завтра
         day = 0 if today + timedelta(hours=end) > now or (q.single and start == now.hour) else 1
-        if q.until and day:
-            start = 6  # «до 9», а 9 уже прошло — завтра с утра до 9
+        if q.until and day:  # «до 2 ночи» вечером, «до 9» после девяти — с этого часа до завтрашних 2 или 9
+            day, start, end = 0, now.hour, end + 24
     base = today + timedelta(days=day)
-    hours = [base + timedelta(hours=k) for k in range(start, end)]
+    hours = [base + timedelta(hours=k) for k in range(start, max(end, start + 1))]
     if day == 0 and not q.single:
         hours = [t for t in hours if t >= hour0] or hours[-1:]
     dw = _day_word(day, base.date())
@@ -479,3 +560,75 @@ def place_variants(asked: str) -> list[str]:
         out.append(" ".join(words[:-1] + [last[:-1]]))
     out.append(asked)
     return out
+
+
+# ---------- Запрос сводки: «Киев завтра», «погода Киев», «погода на 20.12 в Одессе» ----------
+
+WEATHER_WORDS = {"погода", "погоду", "погоды", "погоді", "прогноз", "прогноза", "прогнозу", "weather", "forecast"}
+WEEK_WORDS = {"неделю", "неделя", "неделе", "тиждень", "тижня", "week"}
+FILLERS = {"в", "во", "у", "на", "in", "for", "для", "on", "the", "a", "какая", "яка", "what", "what's", "whats",
+           "is", "покажи", "покажіть", "show", "me", "пожалуйста", "будь", "ласка", "please"}
+LOCATIVE_PREPS = {"в", "во", "у", "in"}
+# только целые слова: «Середина-Буда» — город, а не среда
+WEEKDAY_WORDS = {"понедельник", "вторник", "среда", "среду", "четверг", "пятница", "пятницу", "суббота", "субботу",
+                 "воскресенье", "понеділок", "вівторок", "середа", "середу", "четвер", "п'ятниця", "п'ятницю",
+                 "субота", "суботу", "неділя", "неділю", "monday", "tuesday", "wednesday", "thursday", "friday",
+                 "saturday", "sunday"}
+
+
+@dataclass
+class Request:
+    place: str                 # как написано; "" — последнее место
+    day: date | None = None    # None — сегодня (обычная сводка)
+    week: bool = False         # «на неделю»
+    locative: bool = False     # место после «в/у»: «в Киеве» — в падеже, искать с учётом окончания
+
+
+def parse_request(text: str, today: date) -> Request | None:
+    """Название места со словами «погода»/«прогноз», днём или датой — или None (тогда это просто город).
+    Вопросы (ask.parse) разбираются раньше; сюда попадает то, что вопросом не стало."""
+    raw = (text or "").strip()
+    if not raw or len(raw) > 80 or raw.startswith("/") or re.match(r"^[-+]?\d{1,3}[.,]\d+\s*[,;\s]\s*[-+]?\d", raw):
+        return None  # координаты — как раньше
+    from dates import RELATIVE
+
+    low = norm(raw)
+    day: date | None = None
+    found = find_date(low)
+    if found:
+        (a, b), dmy = found
+        day = to_date(dmy, today)
+        if day is None:
+            return None
+        raw = raw[:a] + " " * (b - a) + raw[b:]  # norm() не меняет длину — позиции те же
+    marks: list[tuple[str, str]] = [("date", "")] if found else []  # (вид, слово): place/filler/date/…
+    week = False
+    for w in raw.split():
+        lw = norm(w).strip("?!.,;:«»\"")
+        if not lw:
+            continue
+        if lw in WEATHER_WORDS:
+            marks.append(("weather", lw))
+        elif lw in RELATIVE:
+            day = today + timedelta(days=RELATIVE[lw])
+            marks.append(("date", lw))
+        elif lw in WEEK_WORDS:
+            week = True
+            marks.append(("week", lw))
+        elif lw in WEEKDAY_WORDS:
+            day = today + timedelta(days=(_weekday_of(lw) - today.weekday()) % 7)
+            marks.append(("date", lw))
+        elif lw in FILLERS:
+            marks.append(("filler", lw))
+        else:
+            marks.append(("place", w.strip("?!.,;:«»\"")))
+    if not any(kind != "place" and kind != "filler" for kind, _w in marks):
+        return None
+    # служебные слова внутри названия («Ростов на Дону») оставляем, по краям и рядом с «погода», «завтра» — нет
+    places = [i for i, (kind, _w) in enumerate(marks) if kind == "place"]
+    words, locative = [], False
+    if places:
+        first, last = places[0], places[-1]
+        words = [w for kind, w in marks[first:last + 1] if kind in ("place", "filler")]
+        locative = first > 0 and marks[first - 1][0] == "filler" and marks[first - 1][1] in LOCATIVE_PREPS
+    return Request(" ".join(words), day if day != today else None, week, locative)

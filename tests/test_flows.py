@@ -198,8 +198,8 @@ async def test_cancel_button(tg, recorded):
     await tg.press(build_cal_cb("i", 51.18, 32.83))
     await tg.press("x")
     assert await tg.state() is None
-    await tg.send("21.11")
-    assert recorded == [("city", "21.11", 1)]
+    await tg.send("Бахмач")  # уже не ответ на «Напишите дату»: обычный текст — город
+    assert recorded == [("city", "Бахмач", 1)]
 
 
 @pytest.mark.asyncio
