@@ -16,8 +16,10 @@ import ask
 import core
 import i18n
 import stt
+from handlers import dates as dates_handlers
 from handlers import settings as settings_handlers
 from air import format_air, format_waqi
+import dates
 from core import (BTN_HELP, BTN_NOW, BTN_WEEK, back_markup, choices, drop_prompt, for_city, help_text, keyboard, menu,
                   place_name, refresh_weather, reply_for_last, reply_for_place, with_place)
 from i18n import _
@@ -321,21 +323,47 @@ async def answer_question(m: Message, q: ask.Question) -> None:
         data = await core.client.fetch(place, 2)
         now = datetime.fromisoformat(data["current"]["time"])
         need = ask.max_day(q, now)
-        if need > 2:
-            if need > 16:
-                raise ValueError("слишком далеко")
+        if 2 < need <= 16:
             data = await core.client.fetch(place, need)
     except Exception:
         logging.exception("question error")
         await m.answer(_("Не удалось получить погоду, попробуйте чуть позже 🙏"))
         return
-    text = ask.answer(q, escape(core.short_name(place.name)), data)
+    text = ask.answer(q, escape(core.short_name(place.name)), data) if 0 < need <= 16 else None
     if not text:
-        await m.answer(_("Не нашёл в прогнозе это время 🤷 Прогноз есть на 16 дней вперёд."))
+        await m.answer(_("Не нашёл в прогнозе это время 🤷 Прогноз есть на 16 дней вперёд, "
+                         "прошлые дни — в {date}.", date=_(core.BTN_DATE)))
         return
     if q.place:
         core.last_places.set(uid, place)
     await m.answer(text, reply_markup=back_markup(place))
+
+
+async def answer_request(m: Message, r: ask.Request) -> None:
+    """«Киев завтра», «погода в Одессе на 20.12», «погода на неделю»: сводка на день, на дату или на неделю."""
+    uid = m.from_user.id
+
+    async def show(target: Message, place: Place):
+        if r.day is not None and not r.week:
+            await dates_handlers.send_day(target, place, r.day, uid)
+        else:
+            await reply_for_place(target, place, 7 if r.week else 1, uid)
+
+    if not r.place:
+        place = core.last_places.get(uid)
+        if not place:
+            await m.answer(_(core.NO_PLACE), reply_markup=keyboard())
+            return
+        await show(m, place)
+    elif r.locative:  # «в Киеве», «у Києві» — слово в падеже: свои места по основе, потом геокодер
+        place = await question_place(uid, r.place)
+        if not place:
+            await m.answer(_("Не нашёл место «{q}» 🤷 Спросите иначе или напишите только название города.",
+                             q=escape(r.place)))
+            return
+        await show(m, place)
+    else:
+        await with_place(m, uid, r.place, show)
 
 
 @router.message(F.voice)
@@ -360,9 +388,12 @@ async def by_voice(m: Message):
         return
     await m.answer(f"🎙 <i>{escape(text)}</i>")
     q = ask.parse(text)
+    request = None if q else ask.parse_request(text, dates.today())
     if q:
         await answer_question(m, q)
-    elif len(text.split()) <= 4:  # «Киев», «Бахмач завтра» — как название города
+    elif request:  # «погода в Киеве», «Бахмач завтра»
+        await answer_request(m, request)
+    elif len(text.split()) <= 4:  # «Киев» — как название города
         await reply_for_city(m, text, 1)
     else:
         await m.answer(_("🤔 Не понял вопрос. Спросите, например: «будет ли дождь в 18:00?», "
@@ -377,5 +408,9 @@ async def by_text(m: Message):
     q = ask.parse(m.text)
     if q:
         await answer_question(m, q)
+        return
+    request = ask.parse_request(m.text, dates.today())
+    if request:
+        await answer_request(m, request)
         return
     await reply_for_city(m, m.text, 1)

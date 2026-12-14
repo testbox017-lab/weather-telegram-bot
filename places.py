@@ -167,6 +167,8 @@ class Favorites:
         items = self._data.setdefault(str(user_id), [])
         new = {"name": place.name, "lat": place.lat, "lon": place.lon}
         i = self.find(user_id, place.lat, place.lon)
+        if i is not None and items[i].get("custom"):  # «Дача» из «✏️ Переименовать» — та же точка геолокацией
+            return "exists"                            # или по координатам не должна вернуть «Точку 51.18, …»
         if i is None:
             i = self.find_name(user_id, place.name)
         if i is not None:

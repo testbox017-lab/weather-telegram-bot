@@ -1,5 +1,7 @@
 """Графики погоды (PNG в память) на matplotlib."""
+import functools
 import io
+import threading
 from datetime import datetime
 
 import matplotlib
@@ -13,6 +15,19 @@ from i18n import N_, _, wd  # noqa: E402
 TEMP = "#e8590c"
 TEMP_MIN = "#1c7ed6"
 RAIN = "#74c0fc"
+
+
+# pyplot хранит фигуры в общем состоянии и не рассчитан на потоки, а графики рисуются через
+# asyncio.to_thread — рассылка и ответ пользователю могут попасть в одно время. Рисуем по одному.
+_lock = threading.RLock()
+
+
+def _locked(func):
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        with _lock:
+            return func(*args, **kwargs)
+    return wrapper
 
 
 def _png(fig) -> bytes:
@@ -40,6 +55,7 @@ def _next_hours(data: dict, hours: int):
     return times[sl], sl
 
 
+@_locked
 def hourly_chart(name: str, data: dict, hours: int = 24, title: str | None = None) -> bytes:
     """Температура (линия) и осадки (столбики): вероятность, %, или (в архиве) количество, мм."""
     h = data["hourly"]
@@ -78,6 +94,7 @@ def hourly_chart(name: str, data: dict, hours: int = 24, title: str | None = Non
     return _png(fig)
 
 
+@_locked
 def daily_chart(name: str, data: dict, days: int = 7) -> bytes:
     """Мин/макс температура по дням (полоса между ними) и сумма осадков."""
     d = data["daily"]
@@ -127,6 +144,7 @@ def _clean(xs):
     return [0 if x is None else x for x in xs]
 
 
+@_locked
 def wind_humidity_chart(name: str, data: dict, days: int = 1, hours: int = 24,
                         title: str | None = None) -> bytes:
     """Две панели: ветер (скорость, порывы, стрелки направления) и влажность.
@@ -210,6 +228,7 @@ COMPARE_COLORS = ["#e8590c", "#1c7ed6", "#2f9e44", "#ae3ec9", "#f08c00", "#0c859
                   "#495057", "#66a80f"]
 
 
+@_locked
 def compare_chart(series: list[tuple[str, list[str], list, list]], days: int = 7) -> bytes:
     """Несколько мест на одних осях: [(название, даты ISO, макс., мин.)] — сплошная линия днём,
     пунктир той же краской ночью."""
@@ -234,6 +253,7 @@ def compare_chart(series: list[tuple[str, list[str], list, list]], days: int = 7
 MODEL_COLORS = {"ecmwf_ifs025": "#e8590c", "icon_seamless": "#1c7ed6", "gfs_seamless": "#2f9e44", "owm": "#ae3ec9"}
 
 
+@_locked
 def models_chart(name: str, data: dict, models: list[str], labels: dict[str, str]) -> bytes:
     """Почасовая температура каждой модели (линии) и общий разброс (заливка), под ней — осадки по дням."""
     hourly, daily = data.get("hourly") or {}, data.get("daily") or {}

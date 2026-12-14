@@ -57,6 +57,9 @@ def places_view(user_id: int, deleting: bool = False, renaming: bool = False) ->
 
 async def save_place(m: Message, user_id: int, place: Place):
     result = saved.add(user_id, place)
+    i = saved.find(user_id, place.lat, place.lon) if result == "exists" else None
+    if i is not None:  # показать название из списка («Дача»), а не то, что пришло (geolocation → «Точка …»)
+        place = saved.list(user_id)[i]
     text = {
         "added": _("✅ Добавлено: {place}", place=fmt_place(place)),
         "updated": _("✅ Обновлено: {place}", place=fmt_place(place)),
@@ -128,7 +131,7 @@ async def rename_input(m: Message, state: FSMContext):
 
 
 def rename_everywhere(user_id: int, lat: float, lon: float, name: str) -> None:
-    """Новое название и в рассылках, предупреждениях и недавних местах с теми же координатами —
+    """Новое название и в рассылках, предупреждениях, недавних местах и поездках с теми же координатами —
     чтобы прогнозы, рассылки и кнопки показывали «Дачу», а не старое имя."""
     key = (round(lat, 3), round(lon, 3))
     uid = str(user_id)
@@ -141,7 +144,8 @@ def rename_everywhere(user_id: int, lat: float, lon: float, name: str) -> None:
 
     last = core.last_places._data.get(uid)
     stores = [(core.subs, core.subs._data.get(uid, [])), (core.alerts, core.alerts._data.get(uid, [])),
-              (core.last_places, ([last] + list(last.get("recent") or [])) if last else [])]
+              (core.last_places, ([last] + list(last.get("recent") or [])) if last else []),
+              (core.trips, [leg for t in core.trips._data.get(uid, []) for leg in t.get("legs") or []])]
     for store, records in stores:
         hit = False
         for r in records:
