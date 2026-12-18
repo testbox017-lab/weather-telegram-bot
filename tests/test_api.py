@@ -242,8 +242,8 @@ async def test_other_users_data_is_not_visible(client):
 # ---------- /app ----------
 
 class FakeMessage:
-    def __init__(self, uid):
-        self.chat = SimpleNamespace(id=uid)
+    def __init__(self, uid, chat_type="private"):
+        self.chat = SimpleNamespace(id=uid, type=chat_type)
         self.from_user = SimpleNamespace(id=uid)
         self.texts, self.photos = [], []
 
@@ -268,10 +268,19 @@ def owner(monkeypatch, stores):
 
 
 @pytest.mark.asyncio
-async def test_app_only_for_owner(owner):
+async def test_app_only_in_private_chat(owner):
+    m = FakeMessage(-100500, chat_type="group")
+    await app_router.app_cmd(m, cmd("add phone"))
+    assert "личном чате" in m.texts[0] and owner.list(-100500) == []
+
+
+@pytest.mark.asyncio
+async def test_each_user_connects_own_phone(owner, monkeypatch):
+    """Не только владелец: родные подключают телефон в своей личке, токен видит только их данные."""
+    monkeypatch.setattr(app_router, "qr_png", lambda text: b"png")
     m = FakeMessage(5)
     await app_router.app_cmd(m, cmd("add phone"))
-    assert "владельца" in m.texts[0] and owner.list(5) == []
+    assert [r["name"] for r in owner.list(5)] == ["phone"] and owner.list(UID) == []
 
 
 @pytest.mark.asyncio

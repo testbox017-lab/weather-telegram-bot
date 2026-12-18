@@ -32,7 +32,7 @@ Telegram-бот @MyWeatherOpenMeteobot на Python 3 + aiogram 3. Погода �
   пользователя для prefs), `send_prompt`/`drop_prompt`.
 - `handlers/` — роутеры aiogram: `places`, `dates`, `subs`, `settings` (настройки, предупреждения, /ping),
   `extras` (радар, модели, итоги недели, дача, логгер прогнозов), `app` (`/app add|list|revoke` — устройства
-  Android-приложения, только владельцу), `trips` (поездки,
+  Android-приложения; только в личке, телефон привязан к чату, где сделали `/app add`), `trips` (поездки,
   `trip_reminder`), `weather` (погода, воздух, выходные, /start, /help, вопросы и голосовые).
   **`weather` подключается последним** — его обработчик ловит любой текст
   (сначала как вопрос `ask.parse`, иначе как город).

@@ -1403,12 +1403,21 @@ T.update({
 
 # ---------- Android-приложение: /app (handlers/app.py) ----------
 T.update({
-    "📱 <b>Приложение для Android</b>\n\n/app add <i>имя</i> — подключить телефон (пришлю QR-код)\n"
+    "📱 <b>Приложение для Android</b>\n\nТелефон увидит ваши места, рассылки, предупреждения и настройки "
+    "из этого чата.\n\n/app add <i>имя</i> — подключить телефон (пришлю QR-код)\n"
     "/app list — подключённые устройства\n/app revoke <i>номер или имя</i> — отключить устройство": (
-        "📱 <b>Застосунок для Android</b>\n\n/app add <i>ім'я</i> — підключити телефон (надішлю QR-код)\n"
+        "📱 <b>Застосунок для Android</b>\n\nТелефон бачитиме ваші місця, розсилки, попередження й налаштування "
+        "з цього чату.\n\n/app add <i>ім'я</i> — підключити телефон (надішлю QR-код)\n"
         "/app list — підключені пристрої\n/app revoke <i>номер або ім'я</i> — відключити пристрій",
-        "📱 <b>Android app</b>\n\n/app add <i>name</i> — connect a phone (I'll send a QR code)\n"
+        "📱 <b>Android app</b>\n\nThe phone will see your places, subscriptions, alerts and settings "
+        "from this chat.\n\n/app add <i>name</i> — connect a phone (I'll send a QR code)\n"
         "/app list — connected devices\n/app revoke <i>number or name</i> — disconnect a device"),
+    "Приложение подключается в личном чате с ботом: телефон получает места и настройки того чата, "
+    "где сделали /app add": (
+        "Застосунок підключається в особистому чаті з ботом: телефон отримує місця й налаштування того чату, "
+        "де зробили /app add",
+        "Connect the app in a private chat with the bot: the phone gets the places and settings of the chat "
+        "where you ran /app add"),
     "Подключённых устройств нет. Подключить: /app add <i>имя</i>": (
         "Підключених пристроїв немає. Підключити: /app add <i>ім'я</i>",
         "No connected devices. Connect one: /app add <i>name</i>"),

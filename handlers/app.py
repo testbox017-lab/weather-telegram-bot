@@ -1,4 +1,7 @@
-"""Роутер app: устройства Android-приложения — /app add|list|revoke (только владельцу бота).
+"""Роутер app: устройства Android-приложения — /app add|list|revoke, только в личном чате с ботом.
+
+Телефон привязан к тому чату, где сделали /app add: видит его места, рассылки, предупреждения и настройки.
+У каждого члена семьи — свой /app add в своей личке с ботом.
 
 /app add <имя> — бот присылает QR-код с адресом API и токеном; приложение сканирует его один раз.
 Сообщение с QR удаляется через QR_TTL секунд (очередь в базе — переживает перезапуск, apptokens.QrQueue),
@@ -18,7 +21,6 @@ from aiogram.types import BufferedInputFile, Message
 
 import api
 import core
-import databackup
 from i18n import _
 
 router = Router(name="app")
@@ -42,6 +44,7 @@ def qr_png(text: str) -> bytes:
 
 def usage_text() -> str:
     return _("📱 <b>Приложение для Android</b>\n\n"
+             "Телефон увидит ваши места, рассылки, предупреждения и настройки из этого чата.\n\n"
              "/app add <i>имя</i> — подключить телефон (пришлю QR-код)\n"
              "/app list — подключённые устройства\n"
              "/app revoke <i>номер или имя</i> — отключить устройство")
@@ -84,8 +87,9 @@ async def qr_cleaner(bot: Bot, every: float = CLEAN_EVERY) -> None:
 
 @router.message(Command("app"))
 async def app_cmd(m: Message, command: CommandObject):
-    if databackup.owner(core.DATA_DIR) != m.chat.id:
-        await m.answer(_("Эта команда только для владельца бота"))
+    if getattr(m.chat, "type", "private") != "private":
+        await m.answer(_("Приложение подключается в личном чате с ботом: телефон получает места и настройки "
+                         "того чата, где сделали /app add"))
         return
     sub, _sep, rest = (command.args or "").strip().partition(" ")
     sub, rest = sub.lower(), rest.strip()
