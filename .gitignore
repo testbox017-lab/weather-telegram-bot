@@ -1,4 +1,7 @@
 .env
+docker-compose.override.yml
+*.bak-*
+secrets/
 .venv/
 __pycache__/
 *.pyc
