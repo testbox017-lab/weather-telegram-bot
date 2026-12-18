@@ -1407,17 +1407,17 @@ T.update({
     "из этого чата.\n\n/app add <i>имя</i> — подключить телефон (пришлю QR-код)\n"
     "/app list — подключённые устройства\n/app revoke <i>номер или имя</i> — отключить устройство\n"
     "/app full <i>номер или имя</i> — разрешить изменения из приложения (места, предупреждения, рассылки)\n"
-    "/app read <i>номер или имя</i> — снова только просмотр": (
+    "/app read <i>номер или имя</i> — снова только просмотр\n/app test — пробное push-уведомление": (
         "📱 <b>Застосунок для Android</b>\n\nТелефон бачитиме ваші місця, розсилки, попередження й налаштування "
         "з цього чату.\n\n/app add <i>ім'я</i> — підключити телефон (надішлю QR-код)\n"
         "/app list — підключені пристрої\n/app revoke <i>номер або ім'я</i> — відключити пристрій\n"
         "/app full <i>номер або ім'я</i> — дозволити зміни із застосунку (місця, попередження, розсилки)\n"
-        "/app read <i>номер або ім'я</i> — знову лише перегляд",
+        "/app read <i>номер або ім'я</i> — знову лише перегляд\n/app test — пробне push-сповіщення",
         "📱 <b>Android app</b>\n\nThe phone will see your places, subscriptions, alerts and settings "
         "from this chat.\n\n/app add <i>name</i> — connect a phone (I'll send a QR code)\n"
         "/app list — connected devices\n/app revoke <i>number or name</i> — disconnect a device\n"
         "/app full <i>number or name</i> — allow changes from the app (places, alerts, subscriptions)\n"
-        "/app read <i>number or name</i> — view only again"),
+        "/app read <i>number or name</i> — view only again\n/app test — test push notification"),
     "Приложение подключается в личном чате с ботом: телефон получает места и настройки того чата, "
     "где сделали /app add": (
         "Застосунок підключається в особистому чаті з ботом: телефон отримує місця й налаштування того чату, "
@@ -1484,4 +1484,28 @@ T.update({
     "рассылка «{name}»: краткая сводка": ("розсилка «{name}»: коротке зведення", "subscription “{name}”: short summary"),
     "рассылка «{name}»: полная сводка": ("розсилка «{name}»: повне зведення", "subscription “{name}”: full summary"),
     "рассылка «{name}» отключена": ("розсилку «{name}» вимкнено", "subscription “{name}” turned off"),
+})
+
+# ---------- Push-уведомления (push.py, /app test) ----------
+T.update({
+    "⚠️ Предупреждение": ("⚠️ Попередження", "⚠️ Alert"),
+    "🔔 Рассылка": ("🔔 Розсилка", "🔔 Subscription"),
+    "🧳 Поездка": ("🧳 Поїздка", "🧳 Trip"),
+    "📊 Отчёт": ("📊 Звіт", "📊 Report"),
+    "💾 Бэкап": ("💾 Бекап", "💾 Backup"),
+    "📱 Изменение": ("📱 Зміна", "📱 Change"),
+    "🔔 Проверка": ("🔔 Перевірка", "🔔 Test"),
+    "🔔 — получает push-уведомления (проверить: /app test)": (
+        "🔔 — отримує push-сповіщення (перевірити: /app test)", "🔔 — gets push notifications (test: /app test)"),
+    "Push выключены: на сервере не задан ключ Firebase (FCM_CREDENTIALS в .env).": (
+        "Push вимкнено: на сервері не задано ключ Firebase (FCM_CREDENTIALS у .env).",
+        "Push is off: the Firebase key is not set on the server (FCM_CREDENTIALS in .env)."),
+    "Ни один телефон этого чата ещё не прислал токен для push. Откройте приложение и разрешите уведомления.": (
+        "Жоден телефон цього чату ще не надіслав токен для push. Відкрийте застосунок і дозвольте сповіщення.",
+        "No phone in this chat has sent a push token yet. Open the app and allow notifications."),
+    "Проверка: push-уведомления от бота работают 👍": (
+        "Перевірка: push-сповіщення від бота працюють 👍", "Test: push notifications from the bot work 👍"),
+    "🔔 Отправлено на телефонов: {n}": ("🔔 Надіслано на телефонів: {n}", "🔔 Sent to phones: {n}"),
+    "Не удалось отправить push — подробности в логе бота.": (
+        "Не вдалося надіслати push — подробиці в лозі бота.", "Couldn't send the push — see the bot log."),
 })

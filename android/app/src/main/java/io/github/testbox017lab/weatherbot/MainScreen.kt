@@ -1,6 +1,11 @@
 package io.github.testbox017lab.weatherbot
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
@@ -50,6 +55,16 @@ fun MainScreen(conn: Connection, onLogout: () -> Unit) {
         canEdit = runCatching { api.me().level == "full" }.getOrDefault(canEdit)
     }
     val runner = rememberActionRunner(snackbar) { version++ }
+    val ctx = LocalContext.current
+    // Android 13+: разрешение на уведомления спрашиваем один раз, токен для push отдаём боту при каждом запуске
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(conn) {
+        if (ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        Push.createChannels(ctx)
+        Push.register(ctx)
+    }
     val editing = Editing(if (canEdit) runner else null, version)
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },

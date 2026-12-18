@@ -17,6 +17,7 @@ import db
 LEVELS = ("read", "full")
 NAME_LIMIT = 32
 DEVICE_LIMIT = 10
+PUSH_TOKEN_LIMIT = 4096
 QR_KEY = re.compile(r"-?\d+:\d+")
 
 
@@ -104,6 +105,37 @@ class AppTokens:
         self._drop(user_id, rec["name"])
         self._save()
         return rec
+
+    def set_push(self, token: str, fcm_token: str | None) -> bool:
+        """FCM-токен телефона (для push), присланный приложением; None — убрать."""
+        rec = self._data.get(digest(token)) if token else None
+        if rec is None:
+            return False
+        fcm_token = (fcm_token or "").strip()[:PUSH_TOKEN_LIMIT] or None
+        if fcm_token:  # тот же телефон переподключили — старой записи push больше не нужен
+            for other in self._data.values():
+                if other is not rec and other.get("fcm") == fcm_token:
+                    other.pop("fcm", None)
+        if rec.get("fcm") != fcm_token:
+            if fcm_token:
+                rec["fcm"] = fcm_token
+            else:
+                rec.pop("fcm", None)
+            self._save()
+        return True
+
+    def push_targets(self, user_id: int) -> "list[str]":  # в кавычках: имя list занято методом выше
+        return [r["fcm"] for r in self.list(user_id) if r.get("fcm")]
+
+    def drop_push(self, fcm_token: str) -> None:
+        """FCM ответил, что токен устарел (приложение удалено) — больше не слать."""
+        changed = False
+        for rec in self._data.values():
+            if rec.get("fcm") == fcm_token:
+                rec.pop("fcm", None)
+                changed = True
+        if changed:
+            self._save()
 
     def set_level(self, user_id: int, key: str, level: str) -> dict | None:
         """Права устройства: "read" — только просмотр, "full" — ещё и изменения. Токен прежний, QR не нужен."""

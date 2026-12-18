@@ -12,6 +12,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 import core
+import push
 import trips as tripmod
 from core import BTN_TRIPS, INPUT_TEXT, KEEP_INPUT, NO_PLACE, Input, drop_prompt, keyboard, place_data, place_from, \
     menu, place_name, send_prompt
@@ -213,7 +214,7 @@ async def remind_due(bot: Bot, now: datetime) -> int:
         try:
             text = _("🔔 <b>Завтра поездка!</b> Прогноз на каждый день:") + "\n\n" + \
                 await trip_text(trip, now.date())
-            await bot.send_message(uid, text, reply_markup=trip_markup(trip))
+            await push.send(bot, uid, text, "trip", key=f"trip:{trip['id']}", reply_markup=trip_markup(trip))
             core.trips.mark_reminded(uid, trip["id"])  # только после отправки: сбой — повторим через пару минут
             _failures.pop((uid, trip["id"]), None)
             sent += 1

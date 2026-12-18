@@ -37,6 +37,12 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6
+      - name: google-services.json (push через Firebase)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          else echo "::warning::Нет секрета GOOGLE_SERVICES_JSON — пробная сборка без push"; fi
       - name: Сборка debug-APK, lint и тесты
         run: ./gradlew --no-daemon assembleDebug lintDebug testDebugUnitTest
       - uses: actions/upload-artifact@v7
@@ -82,6 +88,15 @@ jobs:
             exit 1
           fi
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+      - name: google-services.json (push через Firebase)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "::error::Нет секрета GOOGLE_SERVICES_JSON — выпуск без push не создаю."
+            exit 1
+          fi
+          printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
       - uses: actions/setup-java@v6
         with:
           distribution: temurin

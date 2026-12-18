@@ -47,6 +47,11 @@ Telegram-бот @MyWeatherOpenMeteobot на Python 3 + aiogram 3. Погода �
   `api.py` (HTTP API для Android-приложения, aiohttp, `/api/v1/…`, токен `Authorization: Bearer`; изменения — POST
   только для устройств `/app full` (иначе 403), через те же хранилища и `handlers.places.rename_everywhere`, каждое
   дублируется в чат «📱 Из приложения: …»),
+  `push.py` (push в приложение через FCM HTTP v1, JWT сервисного аккаунта подписывается `cryptography`; выключено без
+  `FCM_CREDENTIALS`. **Всё, что бот шлёт сам, — через `push.send(bot, uid, text, kind, key)`** (Telegram + push на
+  телефоны этого чата): виды `alert`/`sub`/`trip`/`report`/`backup`/`action`/`test`, ночью 23–7 по Киеву — без звука;
+  полная рассылка с графиками идёт в push краткой сводкой; FCM-токен телефона — `POST /api/v1/push`, хранится в записи
+  устройства `fcm`; «UNREGISTERED» от FCM — токен удаляется; `/app test` — пробный push только на телефоны этого чата),
   `apptokens.py` (токены устройств: в базе только SHA-256, хранилище `app_tokens`; очередь удаления QR `app_qr` —
   переживает перезапуск, дочищается при старте `handlers/app.qr_cleaner`).
 - `i18n.py` + `translations.py` — переводы (см. правило ниже).
@@ -59,6 +64,8 @@ Telegram-бот @MyWeatherOpenMeteobot на Python 3 + aiogram 3. Погода �
   Сборка — `.github/workflows/android.yml`: на PR debug-APK + `lintDebug` (NewApi = ошибка) + юнит-тесты, после мержа
   в main — release-APK (R8, ~2,5 МБ, подпись из секретов `ANDROID_KEYSTORE_BASE64/_PASSWORD`, `ANDROID_KEY_ALIAS/_PASSWORD`)
   и выпуск `app-vX.Y.Z` (patch+1 от последнего тега) с `weather-app-X.Y.Z.apk` и `.sha256`. Ручной тег `app-vX.Y.Z` тоже собирает.
+  Push: `google-services.json` пишется в CI из секрета `GOOGLE_SERVICES_JSON` (в git нет; без него PR-сборка идёт
+  без push, а выпуск падает), каналы уведомлений по видам + «ночью без звука», нажатие открывает текст.
   Правки только в `android/` бота не передеплоивают. Обновление в приложении: HEAD `github.com/…/releases/latest`
   (не api.github.com — лимит 60/ч). Локально: `cd android && ./gradlew assembleDebug lintDebug testDebugUnitTest`
   (нужен Android SDK; облачному контейнеру — доступ к dl.google.com, Maven Central иногда отвечает 429 — повторить).

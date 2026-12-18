@@ -13,6 +13,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 
 import core
 import health
+import push
 from core import (BTN_SUBS, INPUT_TEXT, KEEP_INPUT, NO_PLACE, ChatTarget, Input, drop_prompt, keyboard,
                   last_places, menu, place_data, place_from, place_name, send_prompt, send_weather,
                   short_name, subs, with_place)
@@ -296,10 +297,16 @@ async def scheduler(bot: Bot, every: float = 30):
             fields = core.prefs.get(uid)["short"]
             if "kp" in fields:
                 await core.add_geomag(data)
-            await bot.send_message(uid, "🔔 " + format_short(escape(place.name), data, fields), reply_markup=more)
+            await push.send(bot, uid, "🔔 " + format_short(escape(place.name), data, fields), "sub",
+                            key=f"sub:{sub['id']}", reply_markup=more)
             return
-        await send_weather(ChatTarget(bot, uid), place, 1,
-                           header=_("🔔 <b>Рассылка:</b> {what}", what=sub_text(sub)) + "\n", data=data)
+        header = _("🔔 <b>Рассылка:</b> {what}", what=sub_text(sub)) + "\n"
+        await send_weather(ChatTarget(bot, uid), place, 1, header=header, data=data)
+        try:  # в push — краткая сводка: полная с графиками остаётся в Telegram
+            push.feed(uid, "sub", header + format_short(escape(place.name), data, core.prefs.get(uid)["short"]),
+                      key=f"sub:{sub['id']}")
+        except Exception:  # рассылка уже ушла — сбой push не должен вызвать повтор
+            logging.exception("push: не удалось собрать краткую сводку")
 
 
     while True:

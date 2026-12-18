@@ -11,6 +11,7 @@ from aiogram.filters import Command, CommandObject
 from aiogram.types import BufferedInputFile, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 import core
+import push
 import dacha
 import owm
 from charts import models_chart
@@ -207,7 +208,7 @@ async def send_reviews(bot: Bot, now: datetime) -> int:
             for place in places:
                 try:
                     text = await review_text(place)
-                    await bot.send_message(uid, text, reply_markup=back_markup(place))
+                    await push.send(bot, uid, text, "report", key="review", reply_markup=back_markup(place))
                     n += 1
                 except TelegramForbiddenError:
                     break

@@ -18,6 +18,7 @@ import db
 import geomag
 import health
 import owm
+import push
 import stats
 from alerts import ALERT_LIMIT, CHECK_EVERY, KINDS, Alerts, check_all
 from core import (BTN_ALERTS, BTN_MORE, BTN_PING, BTN_SETTINGS, NO_PLACE, alerts, keyboard, last_places, menu, place_name, prefs,
@@ -305,7 +306,8 @@ async def alert_checker(bot: Bot):
         markup = InlineKeyboardMarkup(inline_keyboard=[[
             InlineKeyboardButton(text=_("🌤 Погода"), callback_data=build_cb(1, place.lat, place.lon)),
             InlineKeyboardButton(text=_("⚙️ Настроить"), callback_data=f"al:open:{alert['id']}")]])
-        await bot.send_message(uid, f"⚠️ <b>{escape(place.name)}</b>\n" + "\n".join(texts), reply_markup=markup)
+        await push.send(bot, uid, f"⚠️ <b>{escape(place.name)}</b>\n" + "\n".join(texts), "alert",
+                        key=f"alert:{alert['id']}", reply_markup=markup)
 
     while True:
         try:

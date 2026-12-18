@@ -100,4 +100,16 @@
     <string name="q_delete_sub">Вимкнути розсилку «%1$s»?</string>
     <string name="settings_auth">Підтверджувати зміни відбитком або PIN</string>
     <string name="settings_level_hint">Щоб змінювати місця, попередження й розсилки звідси, надішліть боту /app full і номер телефону з /app list.</string>
+    <string name="close">Закрити</string>
+    <string name="channel_alert">Попередження</string>
+    <string name="channel_sub">Розсилки</string>
+    <string name="channel_trip">Поїздки</string>
+    <string name="channel_report">Звіти</string>
+    <string name="channel_backup">Бекап</string>
+    <string name="channel_action">Зміни із застосунку</string>
+    <string name="channel_test">Перевірка</string>
+    <string name="channel_quiet">Уночі (без звуку)</string>
+    <string name="settings_push_on">Push-сповіщення: увімкнено</string>
+    <string name="settings_push_off">Push-сповіщення: поки ні (потрібні ключ Firebase на сервері й дозвіл сповіщень)</string>
+    <string name="settings_only_alerts">Сповіщати лише про попередження</string>
 </resources>

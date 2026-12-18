@@ -21,6 +21,7 @@ from aiogram.types import BufferedInputFile, Message
 
 import api
 import core
+import push
 from i18n import _
 
 router = Router(name="app")
@@ -49,7 +50,8 @@ def usage_text() -> str:
              "/app list — подключённые устройства\n"
              "/app revoke <i>номер или имя</i> — отключить устройство\n"
              "/app full <i>номер или имя</i> — разрешить изменения из приложения (места, предупреждения, рассылки)\n"
-             "/app read <i>номер или имя</i> — снова только просмотр")
+             "/app read <i>номер или имя</i> — снова только просмотр\n"
+             "/app test — пробное push-уведомление")
 
 
 def list_text(user_id: int) -> str:
@@ -59,10 +61,12 @@ def list_text(user_id: int) -> str:
     lines = [_("📱 <b>Устройства</b>")]
     for i, r in enumerate(rows, 1):
         last = (r.get("last") or "")[:16].replace("T", " ") or _("ещё не подключалось")
-        mark = "✏️" if r.get("level") == "full" else "👁"
+        mark = ("✏️" if r.get("level") == "full" else "👁") + (" 🔔" if r.get("fcm") else "")
         lines.append(_("{i}. {mark} {name} — выдан {created}, последний запрос: {last}", i=i, mark=mark,
                        name=escape(r["name"]), created=(r.get("created") or "")[:10], last=last))
     lines.append(_("👁 — только просмотр, ✏️ — можно менять места, предупреждения и рассылки"))
+    if any(r.get("fcm") for r in rows):
+        lines.append(_("🔔 — получает push-уведомления (проверить: /app test)"))
     return "\n".join(lines)
 
 
@@ -105,6 +109,8 @@ async def app_cmd(m: Message, command: CommandObject):
         rec = core.app_tokens.revoke(m.from_user.id, rest)
         await m.answer(_("📴 Устройство «{name}» отключено", name=escape(rec["name"])) if rec
                        else _("Нет такого устройства. Список: /app list"))
+    elif sub == "test":
+        await m.answer(await test_push(m.from_user.id))
     elif sub in ("full", "read") and rest:
         rec = core.app_tokens.set_level(m.from_user.id, rest, sub)
         if rec is None:
@@ -117,6 +123,17 @@ async def app_cmd(m: Message, command: CommandObject):
             await m.answer(_("👁 «{name}» снова только просматривает", name=escape(rec["name"])))
     else:
         await m.answer(usage_text())
+
+
+async def test_push(user_id: int) -> str:
+    """Пробный push на телефоны этого чата (и только этого)."""
+    if push.fcm is None:
+        return _("Push выключены: на сервере не задан ключ Firebase (FCM_CREDENTIALS в .env).")
+    if not core.app_tokens.push_targets(user_id):
+        return _("Ни один телефон этого чата ещё не прислал токен для push. Откройте приложение и разрешите уведомления.")
+    n = await push.deliver(user_id, "test", _("Проверка: push-уведомления от бота работают 👍"), key="test",
+                           silent=False)
+    return _("🔔 Отправлено на телефонов: {n}", n=n) if n else _("Не удалось отправить push — подробности в логе бота.")
 
 
 async def add_device(m: Message, name: str) -> None:
