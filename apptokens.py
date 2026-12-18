@@ -7,6 +7,7 @@
 import hashlib
 import hmac
 import logging
+import re
 import secrets
 from datetime import datetime, timezone
 from pathlib import Path
@@ -16,6 +17,7 @@ import db
 LEVELS = ("read", "full")
 NAME_LIMIT = 32
 DEVICE_LIMIT = 10
+QR_KEY = re.compile(r"-?\d+:\d+")
 
 
 def digest(token: str) -> str:
@@ -100,3 +102,46 @@ class AppTokens:
         self._drop(user_id, rec["name"])
         self._save()
         return rec
+
+
+class QrQueue:
+    """Сообщения с QR-кодом, которые надо удалить: «chat:message» → срок (UTC, ISO); хранилище «app_qr» в bot.db.
+
+    Очередь в базе, а не sleep в задаче: деплой в эти 5 минут перезапускает бота, и QR с токеном остался бы в чате.
+    При запуске бот дочищает просроченные (handlers/app.qr_cleaner)."""
+
+    def __init__(self, path: Path):
+        self.path = Path(path)
+        self._kv = db.KV(self.path)
+        self._data: dict[str, str] = {}
+        try:
+            self._data = {k: v for k, v in self._kv.load().items() if isinstance(v, str) and QR_KEY.fullmatch(k)}
+        except Exception:
+            logging.exception("не удалось прочитать %s", self.path)
+
+    def _save(self) -> None:
+        try:
+            self._kv.save(self._data)
+        except Exception:
+            logging.exception("не удалось сохранить %s", self.path)
+
+    def add(self, chat_id: int, message_id: int, until: datetime) -> None:
+        self._data[f"{chat_id}:{message_id}"] = until.isoformat(timespec="seconds")
+        self._save()
+
+    def due(self, now: datetime) -> list[tuple[int, int]]:
+        """Просроченные (chat_id, message_id); запись с испорченным сроком тоже считается просроченной."""
+        out = []
+        for key, until in self._data.items():
+            try:
+                expired = datetime.fromisoformat(until) <= now
+            except ValueError:
+                expired = True
+            if expired:
+                chat, _sep, msg = key.partition(":")
+                out.append((int(chat), int(msg)))
+        return out
+
+    def done(self, chat_id: int, message_id: int) -> None:
+        if self._data.pop(f"{chat_id}:{message_id}", None) is not None:
+            self._save()

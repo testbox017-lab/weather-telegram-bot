@@ -63,6 +63,7 @@ async def main():
                  asyncio.create_task(extras.forecast_logger(bot)), asyncio.create_task(trips.trip_reminder(bot)),
                  asyncio.create_task(health.heartbeat_loop(bot, core.DATA_DIR / health.HEARTBEAT_FILE)),
                  asyncio.create_task(databackup.backup_loop(bot, core.DATA_DIR)),
+                 asyncio.create_task(app.qr_cleaner(bot)),  # QR из /app add — удалить через 5 мин, и после рестарта
                  asyncio.create_task(stt.preload())]  # модель для голосовых — заранее, в фоне
         port = api.port_from_env()  # API для Android-приложения — только если задан API_PORT
         if port:

@@ -17,7 +17,7 @@ import api  # noqa: E402
 import apptokens  # noqa: E402
 import core  # noqa: E402
 from alerts import Alerts  # noqa: E402
-from apptokens import AppTokens  # noqa: E402
+from apptokens import AppTokens, QrQueue  # noqa: E402
 from handlers import app as app_router  # noqa: E402
 from places import Favorites, LastPlaces  # noqa: E402
 from subs import Subscriptions  # noqa: E402
@@ -98,6 +98,7 @@ def stores(tmp_path, monkeypatch):
     monkeypatch.setattr(core, "trips", Trips(tmp_path / "trips.json"))
     tokens = AppTokens(tmp_path / "app_tokens.json")
     monkeypatch.setattr(core, "app_tokens", tokens)
+    monkeypatch.setattr(core, "app_qr", QrQueue(tmp_path / "app_qr.json"))
     return tokens
 
 
@@ -286,6 +287,10 @@ async def test_app_add_sends_qr_with_token(owner, monkeypatch):
     caption = m.photos[0][1]
     assert "5" in caption and "API_PORT" not in caption and "API_PUBLIC_URL" not in caption
     assert data["token"] not in caption
+    # удаление QR поставлено в очередь в базе: срок — через 5 минут
+    soon = datetime.now(timezone.utc) + timedelta(seconds=app_router.QR_TTL)
+    assert core.app_qr.due(soon - timedelta(seconds=30)) == []
+    assert core.app_qr.due(soon + timedelta(seconds=5)) == [(UID, 1)]
 
 
 @pytest.mark.asyncio
@@ -317,3 +322,47 @@ async def test_app_list_and_revoke(owner):
     assert "нет" in m.texts[-1]
     await app_router.app_cmd(m, cmd(None))
     assert "/app add" in m.texts[-1]
+
+
+# ---------- Удаление QR: очередь в базе ----------
+
+def test_qr_queue_survives_restart(tmp_path):
+    q = QrQueue(tmp_path / "app_qr.json")
+    t0 = datetime(2026, 12, 18, 9, 0, tzinfo=timezone.utc)
+    q.add(UID, 10, t0 + timedelta(minutes=5))
+    q.add(UID, 11, t0 + timedelta(minutes=10))
+    again = QrQueue(tmp_path / "app_qr.json")  # бот перезапустили деплоем
+    assert again.due(t0) == []
+    assert again.due(t0 + timedelta(minutes=6)) == [(UID, 10)]
+    again.done(UID, 10)
+    assert QrQueue(tmp_path / "app_qr.json").due(t0 + timedelta(hours=1)) == [(UID, 11)]
+
+
+def test_qr_queue_ignores_broken_keys_and_dates(tmp_path):
+    q = QrQueue(tmp_path / "app_qr.json")
+    q._data.update({"junk": "2026-12-18T09:00:00+00:00", f"{UID}:12": "not a date"})
+    q._save()
+    again = QrQueue(tmp_path / "app_qr.json")
+    assert again.due(datetime(2000, 1, 1, tzinfo=timezone.utc)) == [(UID, 12)]
+
+
+class FakeBot:
+    def __init__(self, fail=()):
+        self.deleted, self.fail = [], set(fail)
+
+    async def delete_message(self, chat_id, message_id):
+        if message_id in self.fail:
+            raise RuntimeError("message to delete not found")
+        self.deleted.append((chat_id, message_id))
+
+
+@pytest.mark.asyncio
+async def test_clean_due_deletes_expired_only(stores):
+    now = datetime(2026, 12, 18, 9, 0, tzinfo=timezone.utc)
+    core.app_qr.add(UID, 1, now - timedelta(minutes=1))
+    core.app_qr.add(UID, 2, now - timedelta(hours=3))  # остался с прошлого запуска
+    core.app_qr.add(UID, 3, now + timedelta(minutes=4))
+    bot = FakeBot(fail={2})
+    assert await app_router.clean_due(bot, now) == 2
+    assert bot.deleted == [(UID, 1)]
+    assert core.app_qr.due(now + timedelta(minutes=5)) == [(UID, 3)]  # неудачное тоже снято с очереди

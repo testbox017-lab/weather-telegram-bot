@@ -1,13 +1,15 @@
 """Роутер app: устройства Android-приложения — /app add|list|revoke (только владельцу бота).
 
 /app add <имя> — бот присылает QR-код с адресом API и токеном; приложение сканирует его один раз.
-Сообщение с QR удаляется через QR_TTL секунд, в базе остаётся только хеш токена (apptokens.py).
+Сообщение с QR удаляется через QR_TTL секунд (очередь в базе — переживает перезапуск, apptokens.QrQueue),
+в базе остаётся только хеш токена (apptokens.py).
 """
 import asyncio
 import io
 import json
 import logging
 import os
+from datetime import datetime, timedelta, timezone
 from html import escape
 
 from aiogram import Bot, Router
@@ -21,6 +23,7 @@ from i18n import _
 
 router = Router(name="app")
 QR_TTL = 300  # 5 минут
+CLEAN_EVERY = 20  # секунд между проверками очереди удаления
 
 
 def qr_payload(url: str | None, token: str) -> str:
@@ -56,12 +59,27 @@ def list_text(user_id: int) -> str:
     return "\n".join(lines)
 
 
-async def delete_later(bot: Bot, chat_id: int, message_id: int, delay: float = QR_TTL) -> None:
-    await asyncio.sleep(delay)
-    try:
-        await bot.delete_message(chat_id=chat_id, message_id=message_id)
-    except Exception:  # уже удалено вручную
-        pass
+async def clean_due(bot: Bot, now: datetime | None = None) -> int:
+    """Удалить просроченные сообщения с QR из очереди в базе. Возвращает, сколько обработано."""
+    queue = core.app_qr
+    due = queue.due(now or datetime.now(timezone.utc))
+    for chat_id, message_id in due:
+        try:
+            await bot.delete_message(chat_id=chat_id, message_id=message_id)
+        except Exception:  # уже удалено вручную или старше 48 ч — Telegram не даст удалить
+            logging.warning("QR %s:%s не удалось удалить", chat_id, message_id)
+        queue.done(chat_id, message_id)
+    return len(due)
+
+
+async def qr_cleaner(bot: Bot, every: float = CLEAN_EVERY) -> None:
+    """Фоновая задача: при запуске дочищает QR, оставшиеся с прошлого запуска, потом проверяет раз в every с."""
+    while True:
+        try:
+            await clean_due(bot)
+        except Exception:
+            logging.exception("qr cleaner error")
+        await asyncio.sleep(every)
 
 
 @router.message(Command("app"))
@@ -102,7 +120,4 @@ async def add_device(m: Message, name: str) -> None:
         core.app_tokens.revoke(m.from_user.id, name)
         await m.answer(_("Не удалось сделать QR-код, попробуйте позже 🙏"))
         return
-    try:
-        asyncio.create_task(delete_later(m.bot, m.chat.id, sent.message_id))
-    except AttributeError:  # подменённые сообщения в тестах
-        pass
+    core.app_qr.add(m.chat.id, sent.message_id, datetime.now(timezone.utc) + timedelta(seconds=QR_TTL))
