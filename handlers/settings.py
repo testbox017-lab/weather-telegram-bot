@@ -307,7 +307,7 @@ async def alert_checker(bot: Bot):
             InlineKeyboardButton(text=_("🌤 Погода"), callback_data=build_cb(1, place.lat, place.lon)),
             InlineKeyboardButton(text=_("⚙️ Настроить"), callback_data=f"al:open:{alert['id']}")]])
         await push.send(bot, uid, f"⚠️ <b>{escape(place.name)}</b>\n" + "\n".join(texts), "alert",
-                        key=f"alert:{alert['id']}", reply_markup=markup)
+                        key=f"alert:{alert['id']}", place=place, reply_markup=markup)
 
     while True:
         try:

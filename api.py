@@ -27,6 +27,7 @@ import push
 import subs as subs_mod
 import trips as trips_mod
 from alerts import KINDS
+from apptokens import FEED_LIMIT
 from i18n import _
 from places import NAME_LIMIT, coords_name
 from prefs import current_user
@@ -250,6 +251,20 @@ async def register_push(request: web.Request) -> web.Response:
     return web.json_response({"ok": True, "enabled": push.fcm is not None})
 
 
+async def feed(request: web.Request) -> web.Response:
+    """Лента сообщений, которые бот присылал сам (как в чате): сначала новые. ?before=<id> — более старые,
+    ?limit= (по умолчанию и не больше 300). Заголовок — по виду, на языке из /settings."""
+    try:
+        before = int(request.query["before"]) if "before" in request.query else None
+        limit = int(request.query.get("limit") or FEED_LIMIT)
+    except ValueError:
+        return _error(400, "bad number")
+    limit = max(1, min(limit, FEED_LIMIT))
+    rows = core.app_feed.list(_user(request), before, limit + 1)
+    items = [{**r, "title": _(push.KINDS.get(r["kind"], push.KINDS["alert"]))} for r in rows[:limit]]
+    return web.json_response({"items": items, "more": len(rows) > limit})
+
+
 async def search(request: web.Request) -> web.Response:
     """Поиск города для «добавить место»: тот же геокодер, что у бота (Open-Meteo + Nominatim)."""
     q = " ".join((request.query.get("q") or "").split())
@@ -389,6 +404,7 @@ def build_app(tokens, bot=None) -> web.Application:
     app.router.add_get("/api/v1/subs", subscriptions)
     app.router.add_get("/api/v1/trips", trips)
     app.router.add_get("/api/v1/search", search)
+    app.router.add_get("/api/v1/feed", feed)
     app.router.add_post("/api/v1/push", register_push)
     app.router.add_post("/api/v1/places", place_add)
     app.router.add_post("/api/v1/places/rename", place_rename)

@@ -51,7 +51,9 @@ Telegram-бот @MyWeatherOpenMeteobot на Python 3 + aiogram 3. Погода �
   `FCM_CREDENTIALS`. **Всё, что бот шлёт сам, — через `push.send(bot, uid, text, kind, key)`** (Telegram + push на
   телефоны этого чата): виды `alert`/`sub`/`trip`/`report`/`backup`/`action`/`test`, ночью 23–7 по Киеву — без звука;
   полная рассылка с графиками идёт в push краткой сводкой; FCM-токен телефона — `POST /api/v1/push`, хранится в записи
-  устройства `fcm`; «UNREGISTERED» от FCM — токен удаляется; `/app test` — пробный push только на телефоны этого чата),
+  устройства `fcm`; «UNREGISTERED» от FCM — токен удаляется; `/app test` — пробный push только на телефоны этого чата; каждое такое сообщение ещё и пишется в ленту приложения
+  `core.app_feed` (`apptokens.AppFeed`, хранилище `app_feed`, до 300 на чат, только если подключён телефон;
+  `GET /api/v1/feed?before=`), push несёт номер в ленте и место (`place=`) — нажатие открывает погоду там),
   `apptokens.py` (токены устройств: в базе только SHA-256, хранилище `app_tokens`; очередь удаления QR `app_qr` —
   переживает перезапуск, дочищается при старте `handlers/app.qr_cleaner`).
 - `i18n.py` + `translations.py` — переводы (см. правило ниже).
@@ -65,7 +67,8 @@ Telegram-бот @MyWeatherOpenMeteobot на Python 3 + aiogram 3. Погода �
   в main — release-APK (R8, ~2,5 МБ, подпись из секретов `ANDROID_KEYSTORE_BASE64/_PASSWORD`, `ANDROID_KEY_ALIAS/_PASSWORD`)
   и выпуск `app-vX.Y.Z` (patch+1 от последнего тега) с `weather-app-X.Y.Z.apk` и `.sha256`. Ручной тег `app-vX.Y.Z` тоже собирает.
   Push: `google-services.json` пишется в CI из секрета `GOOGLE_SERVICES_JSON` (в git нет; без него PR-сборка идёт
-  без push, а выпуск падает), каналы уведомлений по видам + «ночью без звука», нажатие открывает текст.
+  без push, а выпуск падает), каналы уведомлений по видам + «ночью без звука», вкладка «Сообщения» (лента с фильтром), нажатие на push открывает
+  погоду места (если есть) или текст.
   Правки только в `android/` бота не передеплоивают. Обновление в приложении: HEAD `github.com/…/releases/latest`
   (не api.github.com — лимит 60/ч). Локально: `cd android && ./gradlew assembleDebug lintDebug testDebugUnitTest`
   (нужен Android SDK; облачному контейнеру — доступ к dl.google.com, Maven Central иногда отвечает 429 — повторить).
@@ -73,7 +76,7 @@ Telegram-бот @MyWeatherOpenMeteobot на Python 3 + aiogram 3. Погода �
 
 Данные пользователей — SQLite `bot.db` в `DATA_DIR` (на сервере `/opt/weather-bot/data`, в git не попадает).
 Таблица `kv(store, key, value JSON)`: одно хранилище = `store` с именем прежнего файла (`saved_places`,
-`last_places`, `subscriptions`, `alerts`, `prefs`, `normals`, `forecast_log`, `trips`, `fsm`, `app_tokens`, `app_qr`), строка = ключ верхнего
+`last_places`, `subscriptions`, `alerts`, `prefs`, `normals`, `forecast_log`, `trips`, `fsm`, `app_tokens`, `app_qr`, `app_feed`), строка = ключ верхнего
 уровня (обычно id пользователя). Классы хранилищ держат словарь в памяти, как раньше, и сохраняют через `db.KV`
 (пишутся только изменённые ключи, в транзакции). Таблица `usage(day, user, kind, n)` — статистика `/stats`,
 `meta` — отметки о переезде. Старые `*.json` при первом чтении переносятся в базу и переименовываются в

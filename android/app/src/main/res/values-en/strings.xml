@@ -112,4 +112,13 @@
     <string name="settings_push_on">Push notifications: on</string>
     <string name="settings_push_off">Push notifications: not yet (needs the Firebase key on the server and notification permission)</string>
     <string name="settings_only_alerts">Notify about alerts only</string>
+    <string name="tab_feed">Messages</string>
+    <string name="filter_all">All</string>
+    <string name="filter_alerts">Alerts</string>
+    <string name="filter_subs">Schedules</string>
+    <string name="filter_other">Other</string>
+    <string name="feed_empty">Messages the bot sends on its own will appear here: alerts, schedules, trips, reports.</string>
+    <string name="feed_empty_filter">No such messages yet.</string>
+    <string name="feed_more">Show more</string>
+    <string name="feed_tap_weather">Tap to open the weather</string>
 </resources>

@@ -107,6 +107,8 @@ async def app_cmd(m: Message, command: CommandObject):
         await m.answer(list_text(m.from_user.id))
     elif sub == "revoke" and rest:
         rec = core.app_tokens.revoke(m.from_user.id, rest)
+        if rec and not core.app_tokens.list(m.from_user.id):
+            core.app_feed.clear(m.from_user.id)  # последний телефон отключён — лента больше не нужна
         await m.answer(_("📴 Устройство «{name}» отключено", name=escape(rec["name"])) if rec
                        else _("Нет такого устройства. Список: /app list"))
     elif sub == "test":

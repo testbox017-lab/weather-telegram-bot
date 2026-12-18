@@ -8,6 +8,9 @@
 чата, у которых приложение прислало свой FCM-токен (POST /api/v1/push). Вид сообщения (kind) приложение
 использует для канала уведомлений и фильтра; ночью (тихие часы по Киеву) push приходит без звука.
 
+Каждое такое сообщение ещё и попадает в ленту приложения (core.app_feed, до 300 последних, GET /api/v1/feed) —
+и без Firebase. Push несёт номер в ленте и место (если есть): нажатие откроет погоду там.
+
 Сообщения — только data (без notification): уведомление строит само приложение, само оно по push не открывается.
 """
 import asyncio
@@ -135,14 +138,16 @@ def setup() -> bool:
     return fcm is not None
 
 
-async def deliver(user_id: int, kind: str, text_html: str, key: str = "", silent: bool | None = None) -> int:
-    """Push на все телефоны чата user_id с FCM-токеном. Возвращает, на сколько отправлено."""
+async def deliver(user_id: int, kind: str, text_html: str, key: str = "", silent: bool | None = None,
+                  extra: dict[str, str] | None = None) -> int:
+    """Push на все телефоны чата user_id с FCM-токеном. Возвращает, на сколько отправлено.
+    extra — номер в ленте (id) и место (lat, lon, name): по нажатию приложение откроет погоду там."""
     devices = core.app_tokens.push_targets(user_id)
     if fcm is None or not devices:
         return 0
     data = {"kind": kind if kind in KINDS else "alert", "title": _(KINDS.get(kind, KINDS["alert"])),
             "body": plain(text_html), "key": key or kind, "silent": "1" if (quiet() if silent is None else silent) else "0",
-            "sent": str(int(time.time()))}
+            "sent": str(int(time.time())), **(extra or {})}
     sent = 0
     session = core.client.session if getattr(core.client, "session", None) else None
     own = session is None
@@ -165,17 +170,37 @@ async def deliver(user_id: int, kind: str, text_html: str, key: str = "", silent
     return sent
 
 
-def feed(user_id: int, kind: str, text_html: str, key: str = "") -> None:
-    """Копия сообщения бота на телефоны — в фоне, чтобы не задерживать Telegram."""
+def place_json(place) -> dict | None:
+    """Место для ленты и push: по нему приложение откроет погоду."""
+    if place is None:
+        return None
+    return {"name": place.name, "lat": round(place.lat, 4), "lon": round(place.lon, 4)}
+
+
+def feed(user_id: int, kind: str, text_html: str, key: str = "", place=None) -> None:
+    """Копия сообщения бота в приложение: запись в ленту (если телефон подключён) и push — в фоне,
+    чтобы не задерживать Telegram. place — место, погоду которого откроет нажатие."""
+    if not core.app_tokens.list(user_id):
+        return
+    kind = kind if kind in KINDS else "alert"
+    where = place_json(place)
+    try:
+        msg_id = core.app_feed.add(user_id, kind, key or kind, plain(text_html), where)
+    except Exception:  # лента — дополнение: сбой не должен мешать отправке
+        logging.exception("push: не удалось записать сообщение в ленту")
+        msg_id = 0
     if fcm is None or not core.app_tokens.push_targets(user_id):
         return
-    task = asyncio.create_task(deliver(user_id, kind, text_html, key))
+    extra = {"id": str(msg_id)}
+    if where:
+        extra.update(lat=str(where["lat"]), lon=str(where["lon"]), name=where["name"])
+    task = asyncio.create_task(deliver(user_id, kind, text_html, key, extra=extra))
     _tasks.add(task)
     task.add_done_callback(_tasks.discard)
 
 
-async def send(bot, user_id: int, text: str, kind: str, key: str = "", **kw):
-    """Единая точка для сообщений, которые бот присылает сам: Telegram + push в приложение."""
+async def send(bot, user_id: int, text: str, kind: str, key: str = "", place=None, **kw):
+    """Единая точка для сообщений, которые бот присылает сам: Telegram + лента и push в приложение."""
     msg = await bot.send_message(user_id, text, **kw)
-    feed(user_id, kind, text, key)
+    feed(user_id, kind, text, key, place)
     return msg

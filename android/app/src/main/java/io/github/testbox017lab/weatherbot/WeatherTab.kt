@@ -38,6 +38,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,12 +57,20 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /** Вкладка «Погода»: список мест → сводка (сегодня / неделя / таблица), как в боте.
- *  С /app full — ещё «+» (найти и добавить место) и меню ⋮ у каждого места. */
+ *  С /app full — ещё «+» (найти и добавить место) и меню ⋮ у каждого места.
+ *  [target] — сразу открыть это место (из уведомления или ленты), затем вызывается [onTargetShown]. */
 @Composable
-fun WeatherTab(api: Api, editing: Editing, modifier: Modifier) {
+fun WeatherTab(api: Api, editing: Editing, modifier: Modifier, target: Place? = null, onTargetShown: () -> Unit = {}) {
     var openName by rememberSaveable { mutableStateOf<String?>(null) }
     var openLat by rememberSaveable { mutableDoubleStateOf(0.0) }
     var openLon by rememberSaveable { mutableDoubleStateOf(0.0) }
+    LaunchedEffect(target) {
+        val t = target ?: return@LaunchedEffect
+        openName = t.name.ifBlank { "%.3f, %.3f".format(java.util.Locale.ROOT, t.lat, t.lon) }
+        openLat = t.lat
+        openLon = t.lon
+        onTargetShown()
+    }
     var searching by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<Place?>(null) }
     var subFor by remember { mutableStateOf<Place?>(null) }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 
 private enum class Tab(val title: Int, val icon: ImageVector) {
     WEATHER(R.string.tab_weather, Icons.Filled.Home),
+    FEED(R.string.tab_feed, Icons.Filled.Email),
     ALERTS(R.string.tab_alerts, Icons.Filled.Warning),
     SUBS(R.string.tab_subs, Icons.Filled.Notifications),
     TRIPS(R.string.tab_trips, Icons.Filled.DateRange),
@@ -45,9 +47,33 @@ private enum class Tab(val title: Int, val icon: ImageVector) {
 class Editing(val runner: ActionRunner?, val version: Int)
 
 @Composable
-fun MainScreen(conn: Connection, onLogout: () -> Unit) {
+fun MainScreen(conn: Connection, onLogout: () -> Unit, opened: PushMessage? = null, onOpened: () -> Unit = {}) {
     val api = remember(conn) { Api(conn) }
     var tab by rememberSaveable { mutableTabState() }
+    var target by remember { mutableStateOf<Place?>(null) }        // открыть погоду этого места
+    var message by remember { mutableStateOf<PushMessage?>(null) }  // показать текст сообщения
+    var feedVersion by remember { mutableIntStateOf(0) }
+    // Нажатое уведомление: есть место — погода там, нет — вкладка «Сообщения» и текст сообщения.
+    LaunchedEffect(opened) {
+        val msg = opened ?: return@LaunchedEffect
+        if (msg.place != null) {
+            target = msg.place
+            tab = Tab.WEATHER.ordinal
+        } else {
+            tab = Tab.FEED.ordinal
+            message = msg
+        }
+        feedVersion++
+        onOpened()
+    }
+    val openItem: (FeedItem) -> Unit = { item ->
+        if (item.place != null) {
+            target = item.place
+            tab = Tab.WEATHER.ordinal
+        } else {
+            message = PushMessage(item.title, item.text)
+        }
+    }
     val snackbar = remember { SnackbarHostState() }
     var version by remember { mutableIntStateOf(0) }
     var canEdit by remember { mutableStateOf(false) }
@@ -74,6 +100,7 @@ fun MainScreen(conn: Connection, onLogout: () -> Unit) {
                     NavigationBarItem(
                         selected = tab == t.ordinal,
                         onClick = { tab = t.ordinal },
+                        alwaysShowLabel = false,  // шесть вкладок: подпись только у выбранной, иначе не влезает
                         icon = { Icon(t.icon, contentDescription = null) },
                         label = { Text(stringResource(t.title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     )
@@ -83,13 +110,15 @@ fun MainScreen(conn: Connection, onLogout: () -> Unit) {
     ) { inner ->
         val m = Modifier.padding(inner)
         when (Tab.entries[tab]) {
-            Tab.WEATHER -> WeatherTab(api, editing, m)
+            Tab.WEATHER -> WeatherTab(api, editing, m, target) { target = null }
+            Tab.FEED -> FeedTab(api, feedVersion, m, openItem)
             Tab.ALERTS -> AlertsTab(api, editing, m)
             Tab.SUBS -> SubsTab(api, editing, m)
             Tab.TRIPS -> TripsTab(api, m)
             Tab.SETTINGS -> SettingsTab(api, conn, onLogout, m)
         }
     }
+    message?.let { msg -> MessageDialog(msg) { message = null } }
 }
 
 private fun mutableTabState() = androidx.compose.runtime.mutableIntStateOf(Tab.WEATHER.ordinal)

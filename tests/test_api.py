@@ -17,7 +17,7 @@ import api  # noqa: E402
 import apptokens  # noqa: E402
 import core  # noqa: E402
 from alerts import Alerts  # noqa: E402
-from apptokens import AppTokens, QrQueue  # noqa: E402
+from apptokens import AppFeed, AppTokens, QrQueue  # noqa: E402
 from handlers import app as app_router  # noqa: E402
 from places import Favorites, LastPlaces  # noqa: E402
 from subs import Subscriptions  # noqa: E402
@@ -99,6 +99,7 @@ def stores(tmp_path, monkeypatch):
     tokens = AppTokens(tmp_path / "app_tokens.json")
     monkeypatch.setattr(core, "app_tokens", tokens)
     monkeypatch.setattr(core, "app_qr", QrQueue(tmp_path / "app_qr.json"))
+    monkeypatch.setattr(core, "app_feed", AppFeed(tmp_path / "app_feed.json"))
     return tokens
 
 
