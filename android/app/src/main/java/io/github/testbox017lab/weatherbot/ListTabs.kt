@@ -9,9 +9,23 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,18 +59,37 @@ private fun InfoCard(title: String, body: @Composable () -> Unit) {
     }
 }
 
-/** Вкладка «Предупреждения»: места и включённые виды (заморозок, гроза…). Меняются пока в боте. */
+/** Вкладка «Предупреждения»: места и виды (заморозок, гроза…). С /app full виды переключаются нажатием. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AlertsTab(api: Api, modifier: Modifier) {
+fun AlertsTab(api: Api, editing: Editing, modifier: Modifier) {
+    val res = LocalResources.current
+    val runner = editing.runner
     Box(modifier) {
-        Loader(key = Unit, load = { api.alerts() }) { list ->
+        Loader(key = editing.version, load = { api.alerts() }) { list ->
             if (list.isEmpty()) EmptyText(stringResource(R.string.alerts_empty))
             else CardList {
                 items(list) { a ->
                     InfoCard(a.name) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            a.kinds.forEach { k -> AssistChip(onClick = {}, label = { Text(k) }) }
+                            a.kinds.filter { runner != null || it.on }.forEach { k ->
+                                FilterChip(
+                                    selected = k.on,
+                                    enabled = runner != null,
+                                    onClick = {
+                                        val q = if (k.on) R.string.q_alert_off else R.string.q_alert_on
+                                        runner?.run(res.getString(q, k.label, a.name)) { api.toggleAlert(a.id, k.code) }
+                                    },
+                                    label = { Text(k.label) },
+                                )
+                            }
+                        }
+                        if (runner != null) {
+                            TextButton(onClick = {
+                                runner.run(res.getString(R.string.q_delete_alerts, a.name), dangerous = true) {
+                                    api.deleteAlerts(a.id)
+                                }
+                            }) { Text(stringResource(R.string.disable_alerts)) }
                         }
                     }
                 }
@@ -65,11 +98,14 @@ fun AlertsTab(api: Api, modifier: Modifier) {
     }
 }
 
-/** Вкладка «Рассылки»: расписание, условие, следующая отправка. */
+/** Вкладка «Рассылки»: расписание, условие, следующая отправка. С /app full — «+», краткая/полная, отключить. */
 @Composable
-fun SubsTab(api: Api, modifier: Modifier) {
+fun SubsTab(api: Api, editing: Editing, modifier: Modifier) {
+    val res = LocalResources.current
+    val runner = editing.runner
+    var creating by remember { mutableStateOf(false) }
     Box(modifier) {
-        Loader(key = Unit, load = { api.subs() }) { list ->
+        Loader(key = editing.version, load = { api.subs() }) { list ->
             if (list.isEmpty()) EmptyText(stringResource(R.string.subs_empty))
             else CardList {
                 items(list) { s ->
@@ -77,9 +113,34 @@ fun SubsTab(api: Api, modifier: Modifier) {
                         Text(if (s.short) s.schedule + " · " + stringResource(R.string.subs_short) else s.schedule)
                         s.condition?.let { Text(stringResource(R.string.subs_condition, it)) }
                         s.next?.let { iso -> localDateTime(iso)?.let { Text(stringResource(R.string.subs_next, it)) } }
+                        if (runner != null) {
+                            Row {
+                                TextButton(onClick = {
+                                    val q = if (s.short) R.string.q_sub_full else R.string.q_sub_short
+                                    runner.run(res.getString(q, s.name)) { api.toggleSubShort(s.id) }
+                                }) { Text(stringResource(if (s.short) R.string.make_full else R.string.make_short)) }
+                                TextButton(onClick = {
+                                    runner.run(res.getString(R.string.q_delete_sub, s.name), dangerous = true) {
+                                        api.deleteSub(s.id)
+                                    }
+                                }) { Text(stringResource(R.string.disable_sub)) }
+                            }
+                        }
                     }
                 }
+                item { Spacer(Modifier.height(72.dp)) }
             }
+        }
+        if (runner != null) {
+            FloatingActionButton(onClick = { creating = true }, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
+                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.new_sub))
+            }
+        }
+    }
+    if (creating && runner != null) {
+        SubDialog(api, null, onDismiss = { creating = false }) { place, schedule, short, cond ->
+            creating = false
+            runner.run(res.getString(R.string.q_add_sub, place.name, schedule)) { api.addSub(place, schedule, short, cond) }
         }
     }
 }

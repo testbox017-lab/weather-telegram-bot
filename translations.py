@@ -1405,13 +1405,19 @@ T.update({
 T.update({
     "📱 <b>Приложение для Android</b>\n\nТелефон увидит ваши места, рассылки, предупреждения и настройки "
     "из этого чата.\n\n/app add <i>имя</i> — подключить телефон (пришлю QR-код)\n"
-    "/app list — подключённые устройства\n/app revoke <i>номер или имя</i> — отключить устройство": (
+    "/app list — подключённые устройства\n/app revoke <i>номер или имя</i> — отключить устройство\n"
+    "/app full <i>номер или имя</i> — разрешить изменения из приложения (места, предупреждения, рассылки)\n"
+    "/app read <i>номер или имя</i> — снова только просмотр": (
         "📱 <b>Застосунок для Android</b>\n\nТелефон бачитиме ваші місця, розсилки, попередження й налаштування "
         "з цього чату.\n\n/app add <i>ім'я</i> — підключити телефон (надішлю QR-код)\n"
-        "/app list — підключені пристрої\n/app revoke <i>номер або ім'я</i> — відключити пристрій",
+        "/app list — підключені пристрої\n/app revoke <i>номер або ім'я</i> — відключити пристрій\n"
+        "/app full <i>номер або ім'я</i> — дозволити зміни із застосунку (місця, попередження, розсилки)\n"
+        "/app read <i>номер або ім'я</i> — знову лише перегляд",
         "📱 <b>Android app</b>\n\nThe phone will see your places, subscriptions, alerts and settings "
         "from this chat.\n\n/app add <i>name</i> — connect a phone (I'll send a QR code)\n"
-        "/app list — connected devices\n/app revoke <i>number or name</i> — disconnect a device"),
+        "/app list — connected devices\n/app revoke <i>number or name</i> — disconnect a device\n"
+        "/app full <i>number or name</i> — allow changes from the app (places, alerts, subscriptions)\n"
+        "/app read <i>number or name</i> — view only again"),
     "Приложение подключается в личном чате с ботом: телефон получает места и настройки того чата, "
     "где сделали /app add": (
         "Застосунок підключається в особистому чаті з ботом: телефон отримує місця й налаштування того чату, "
@@ -1426,9 +1432,19 @@ T.update({
         "📱 Відскануйте код у застосунку. Повідомлення видалиться за 5 хвилин.",
         "📱 Scan the code in the app. This message will be deleted in 5 minutes."),
     "ещё не подключалось": ("ще не підключався", "not connected yet"),
-    "{i}. {name} — выдан {created}, последний запрос: {last}": (
-        "{i}. {name} — видано {created}, останній запит: {last}",
-        "{i}. {name} — issued {created}, last request: {last}"),
+    "{i}. {mark} {name} — выдан {created}, последний запрос: {last}": (
+        "{i}. {mark} {name} — видано {created}, останній запит: {last}",
+        "{i}. {mark} {name} — issued {created}, last request: {last}"),
+    "👁 — только просмотр, ✏️ — можно менять места, предупреждения и рассылки": (
+        "👁 — лише перегляд, ✏️ — можна змінювати місця, попередження й розсилки",
+        "👁 — view only, ✏️ — can change places, alerts and subscriptions"),
+    "✏️ «{name}» может менять места, предупреждения и рассылки. Каждое изменение придёт сюда с пометкой "
+    "«📱 Из приложения». Вернуть только просмотр: /app read {key}": (
+        "✏️ «{name}» може змінювати місця, попередження й розсилки. Кожна зміна прийде сюди з позначкою "
+        "«📱 Із застосунку». Повернути лише перегляд: /app read {key}",
+        "✏️ “{name}” can change places, alerts and subscriptions. Every change will show up here marked "
+        "“📱 From the app”. Back to view only: /app read {key}"),
+    "👁 «{name}» снова только просматривает": ("👁 «{name}» знову лише переглядає", "👁 “{name}” is view only again"),
     "Адрес API не задан (API_PUBLIC_URL в .env) — приложение попросит ввести его вручную.": (
         "Адресу API не задано (API_PUBLIC_URL у .env) — застосунок попросить ввести її вручну.",
         "The API address is not set (API_PUBLIC_URL in .env) — the app will ask you to enter it."),
@@ -1444,4 +1460,28 @@ T.update({
     "📴 Устройство «{name}» отключено": ("📴 Пристрій «{name}» відключено", "📴 Device “{name}” disconnected"),
     "Нет такого устройства. Список: /app list": (
         "Немає такого пристрою. Список: /app list", "No such device. List: /app list"),
+})
+
+# ---------- Android-приложение: изменения из приложения (api.py) ----------
+T.update({
+    "📱 Из приложения: {what}": ("📱 Із застосунку: {what}", "📱 From the app: {what}"),
+    "место «{name}» уже есть в «Моих местах»": ("місце «{name}» вже є в «Моїх місцях»",
+                                               "“{name}” is already in My places"),
+    "место «{name}» обновлено в «Моих местах»": ("місце «{name}» оновлено в «Моїх місцях»",
+                                                "“{name}” updated in My places"),
+    "место «{name}» добавлено в «Мои места»": ("місце «{name}» додано до «Моїх місць»",
+                                              "“{name}” added to My places"),
+    "«{old}» переименовано в «{new}»": ("«{old}» перейменовано на «{new}»", "“{old}” renamed to “{new}”"),
+    "место «{name}» удалено из «Моих мест»": ("місце «{name}» видалено з «Моїх місць»",
+                                             "“{name}” removed from My places"),
+    "предупреждения для «{name}» включены": ("попередження для «{name}» увімкнено", "alerts for “{name}” turned on"),
+    "«{kind}» для «{name}» включено": ("«{kind}» для «{name}» увімкнено", "“{kind}” for “{name}” turned on"),
+    "«{kind}» для «{name}» выключено": ("«{kind}» для «{name}» вимкнено", "“{kind}” for “{name}” turned off"),
+    "предупреждения для «{name}» выключены": ("попередження для «{name}» вимкнено",
+                                             "alerts for “{name}” turned off"),
+    "рассылка включена: {name} — {what}": ("розсилку увімкнено: {name} — {what}",
+                                          "subscription on: {name} — {what}"),
+    "рассылка «{name}»: краткая сводка": ("розсилка «{name}»: коротке зведення", "subscription “{name}”: short summary"),
+    "рассылка «{name}»: полная сводка": ("розсилка «{name}»: повне зведення", "subscription “{name}”: full summary"),
+    "рассылка «{name}» отключена": ("розсилку «{name}» вимкнено", "subscription “{name}” turned off"),
 })

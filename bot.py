@@ -67,7 +67,7 @@ async def main():
                  asyncio.create_task(stt.preload())]  # модель для голосовых — заранее, в фоне
         port = api.port_from_env()  # API для Android-приложения — только если задан API_PORT
         if port:
-            tasks.append(asyncio.create_task(api.serve(core.app_tokens, port)))
+            tasks.append(asyncio.create_task(api.serve(core.app_tokens, port, bot=bot)))
         try:
             await dp.start_polling(bot)
         finally:

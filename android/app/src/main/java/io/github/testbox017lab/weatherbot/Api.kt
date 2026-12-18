@@ -20,9 +20,11 @@ data class Weather(val text: String, val charts: List<ByteArray>, val updated: S
 
 data class Me(val device: String, val level: String, val lang: String, val botVersion: String)
 
-data class AlertPlace(val name: String, val kinds: List<String>)
+data class AlertKind(val code: String, val label: String, val on: Boolean)
 
-data class Sub(val name: String, val schedule: String, val short: Boolean, val condition: String?, val next: String?)
+data class AlertPlace(val id: Int, val name: String, val lat: Double, val lon: Double, val kinds: List<AlertKind>)
+
+data class Sub(val id: Int, val name: String, val schedule: String, val short: Boolean, val condition: String?, val next: String?)
 
 data class Trip(val title: String, val start: String, val end: String, val now: Boolean)
 
@@ -42,12 +44,23 @@ data class Connection(val url: String, val token: String) {
 /** Клиент HTTP API бота (api.py). Все пути — под /api/v1/, токен — в заголовке Authorization. */
 class Api(private val conn: Connection) {
 
-    private suspend fun get(path: String): JSONObject = withContext(Dispatchers.IO) {
+    private suspend fun get(path: String): JSONObject = request(path, null)
+
+    /** Изменение (только для телефона с /app full). Ответ бота: {"ok": true, "message": "…"}. */
+    private suspend fun post(path: String, body: JSONObject): String = request(path, body).optString("message")
+
+    private suspend fun request(path: String, body: JSONObject?): JSONObject = withContext(Dispatchers.IO) {
         val http = URL(conn.url + "/api/v1/" + path).openConnection() as HttpURLConnection
         http.connectTimeout = 10_000
         http.readTimeout = 60_000          // первая норма для нового места считается несколько секунд
         http.setRequestProperty("Authorization", "Bearer " + conn.token)
         http.setRequestProperty("Accept", "application/json")
+        if (body != null) {
+            http.requestMethod = "POST"
+            http.doOutput = true
+            http.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            http.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+        }
         try {
             val code = http.responseCode
             val stream = if (code in 200..299) http.inputStream else http.errorStream
@@ -88,12 +101,14 @@ class Api(private val conn: Connection) {
     suspend fun table(p: Place): String = get("table?" + coords(p)).optString("text")
 
     suspend fun alerts(): List<AlertPlace> = get("alerts").optJSONArray("alerts").objects().map { a ->
-        val kinds = a.optJSONArray("kinds").objects().filter { it.optBoolean("on") }.map { it.optString("label") }
-        AlertPlace(a.optString("name"), kinds)
+        val kinds = a.optJSONArray("kinds").objects().map {
+            AlertKind(it.optString("code"), it.optString("label"), it.optBoolean("on"))
+        }
+        AlertPlace(a.optInt("id"), a.optString("name"), a.optDouble("lat"), a.optDouble("lon"), kinds)
     }
 
     suspend fun subs(): List<Sub> = get("subs").optJSONArray("subs").objects().map {
-        Sub(it.optString("name"), it.optString("schedule"), it.optBoolean("short"),
+        Sub(it.optInt("id"), it.optString("name"), it.optString("schedule"), it.optBoolean("short"),
             it.optStringOrNull("condition"), it.optStringOrNull("next"))
     }
 
@@ -106,6 +121,25 @@ class Api(private val conn: Connection) {
             Trip(it.optString("title"), start, end, today.isNotEmpty() && start <= today && today <= end)
         }
     }
+
+    suspend fun search(query: String): List<Place> =
+        get("search?q=" + URLEncoder.encode(query, "UTF-8")).optJSONArray("places").places()
+
+    private fun placeBody(p: Place) = JSONObject().put("name", p.name).put("lat", p.lat).put("lon", p.lon)
+
+    suspend fun addPlace(p: Place) = post("places", placeBody(p))
+    suspend fun renamePlace(p: Place, newName: String) = post("places/rename", placeBody(p).put("new_name", newName))
+    suspend fun deletePlace(p: Place) = post("places/delete", placeBody(p))
+
+    suspend fun addAlerts(p: Place) = post("alerts", placeBody(p))
+    suspend fun toggleAlert(id: Int, kind: String) = post("alerts/toggle", JSONObject().put("id", id).put("kind", kind))
+    suspend fun deleteAlerts(id: Int) = post("alerts/delete", JSONObject().put("id", id))
+
+    /** schedule и condition — текстом, как в боте: «по будням 07:30», «каждые 3 ч»; «дождь», «ниже -5». */
+    suspend fun addSub(p: Place, schedule: String, short: Boolean, condition: String) =
+        post("subs", placeBody(p).put("schedule", schedule).put("short", short).put("condition", condition))
+    suspend fun toggleSubShort(id: Int) = post("subs/short", JSONObject().put("id", id))
+    suspend fun deleteSub(id: Int) = post("subs/delete", JSONObject().put("id", id))
 }
 
 private fun JSONObject.place() = Place(optString("name"), optDouble("lat"), optDouble("lon"))

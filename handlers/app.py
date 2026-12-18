@@ -47,7 +47,9 @@ def usage_text() -> str:
              "Телефон увидит ваши места, рассылки, предупреждения и настройки из этого чата.\n\n"
              "/app add <i>имя</i> — подключить телефон (пришлю QR-код)\n"
              "/app list — подключённые устройства\n"
-             "/app revoke <i>номер или имя</i> — отключить устройство")
+             "/app revoke <i>номер или имя</i> — отключить устройство\n"
+             "/app full <i>номер или имя</i> — разрешить изменения из приложения (места, предупреждения, рассылки)\n"
+             "/app read <i>номер или имя</i> — снова только просмотр")
 
 
 def list_text(user_id: int) -> str:
@@ -57,8 +59,10 @@ def list_text(user_id: int) -> str:
     lines = [_("📱 <b>Устройства</b>")]
     for i, r in enumerate(rows, 1):
         last = (r.get("last") or "")[:16].replace("T", " ") or _("ещё не подключалось")
-        lines.append(_("{i}. {name} — выдан {created}, последний запрос: {last}", i=i, name=escape(r["name"]),
-                       created=(r.get("created") or "")[:10], last=last))
+        mark = "✏️" if r.get("level") == "full" else "👁"
+        lines.append(_("{i}. {mark} {name} — выдан {created}, последний запрос: {last}", i=i, mark=mark,
+                       name=escape(r["name"]), created=(r.get("created") or "")[:10], last=last))
+    lines.append(_("👁 — только просмотр, ✏️ — можно менять места, предупреждения и рассылки"))
     return "\n".join(lines)
 
 
@@ -101,6 +105,16 @@ async def app_cmd(m: Message, command: CommandObject):
         rec = core.app_tokens.revoke(m.from_user.id, rest)
         await m.answer(_("📴 Устройство «{name}» отключено", name=escape(rec["name"])) if rec
                        else _("Нет такого устройства. Список: /app list"))
+    elif sub in ("full", "read") and rest:
+        rec = core.app_tokens.set_level(m.from_user.id, rest, sub)
+        if rec is None:
+            await m.answer(_("Нет такого устройства. Список: /app list"))
+        elif sub == "full":
+            await m.answer(_("✏️ «{name}» может менять места, предупреждения и рассылки. Каждое изменение "
+                             "придёт сюда с пометкой «📱 Из приложения». Вернуть только просмотр: /app read {key}",
+                             name=escape(rec["name"]), key=escape(rest)))
+        else:
+            await m.answer(_("👁 «{name}» снова только просматривает", name=escape(rec["name"])))
     else:
         await m.answer(usage_text())
 

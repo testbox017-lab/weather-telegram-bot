@@ -11,6 +11,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -47,27 +55,74 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/** Вкладка «Погода»: список мест → сводка (сегодня / неделя / таблица), как в боте. */
+/** Вкладка «Погода»: список мест → сводка (сегодня / неделя / таблица), как в боте.
+ *  С /app full — ещё «+» (найти и добавить место) и меню ⋮ у каждого места. */
 @Composable
-fun WeatherTab(api: Api, modifier: Modifier) {
+fun WeatherTab(api: Api, editing: Editing, modifier: Modifier) {
     var openName by rememberSaveable { mutableStateOf<String?>(null) }
     var openLat by rememberSaveable { mutableDoubleStateOf(0.0) }
     var openLon by rememberSaveable { mutableDoubleStateOf(0.0) }
+    var searching by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf<Place?>(null) }
+    var subFor by remember { mutableStateOf<Place?>(null) }
+    val res = LocalResources.current
     val name = openName
     if (name != null) {
         BackHandler { openName = null }
         PlaceScreen(api, Place(name, openLat, openLon), onBack = { openName = null }, modifier)
         return
     }
+    val runner = editing.runner
+    val actions = runner?.let { r ->
+        PlaceActions(
+            add = { p -> r.run(res.getString(R.string.q_add_place, p.name)) { api.addPlace(p) } },
+            rename = { p -> renaming = p },
+            delete = { p -> r.run(res.getString(R.string.q_delete_place, p.name), dangerous = true) { api.deletePlace(p) } },
+            alerts = { p -> r.run(res.getString(R.string.q_add_alerts, p.name)) { api.addAlerts(p) } },
+            sub = { p -> subFor = p },
+        )
+    }
     Box(modifier) {
-        Loader(key = Unit, load = { api.places() }) { places ->
-            PlaceList(places) { p -> openName = p.name; openLat = p.lat; openLon = p.lon }
+        Loader(key = editing.version, load = { api.places() }) { places ->
+            PlaceList(places, actions) { p -> openName = p.name; openLat = p.lat; openLon = p.lon }
+        }
+        if (runner != null) {
+            FloatingActionButton(onClick = { searching = true }, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
+                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.add_place))
+            }
+        }
+    }
+    if (searching && runner != null) {
+        SearchDialog(api, onDismiss = { searching = false }) { p ->
+            searching = false
+            runner.run(res.getString(R.string.q_add_place, p.name)) { api.addPlace(p) }
+        }
+    }
+    renaming?.let { p ->
+        RenameDialog(p, onDismiss = { renaming = null }) { new ->
+            renaming = null
+            runner?.run(res.getString(R.string.q_rename_place, p.name, new)) { api.renamePlace(p, new) }
+        }
+    }
+    subFor?.let { p ->
+        SubDialog(api, p, onDismiss = { subFor = null }) { place, schedule, short, cond ->
+            subFor = null
+            runner?.run(res.getString(R.string.q_add_sub, place.name, schedule)) { api.addSub(place, schedule, short, cond) }
         }
     }
 }
 
+/** Действия с местом из меню ⋮ (только для телефона с /app full). */
+class PlaceActions(
+    val add: (Place) -> Unit,
+    val rename: (Place) -> Unit,
+    val delete: (Place) -> Unit,
+    val alerts: (Place) -> Unit,
+    val sub: (Place) -> Unit,
+)
+
 @Composable
-private fun PlaceList(places: Places, onOpen: (Place) -> Unit) {
+private fun PlaceList(places: Places, actions: PlaceActions?, onOpen: (Place) -> Unit) {
     val saved = places.saved
     // «Недавние» без тех, что уже есть в «Моих местах»; последнее место — первым.
     val recent = (listOfNotNull(places.last) + places.recent)
@@ -77,14 +132,14 @@ private fun PlaceList(places: Places, onOpen: (Place) -> Unit) {
         EmptyText(stringResource(R.string.places_empty))
         return
     }
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
         if (saved.isNotEmpty()) {
             item { Header(stringResource(R.string.places_saved)) }
-            items(saved) { p -> PlaceRow(p, onOpen) }
+            items(saved) { p -> PlaceRow(p, actions, isSaved = true, onOpen) }
         }
         if (recent.isNotEmpty()) {
             item { Header(stringResource(R.string.places_recent)) }
-            items(recent) { p -> PlaceRow(p, onOpen) }
+            items(recent) { p -> PlaceRow(p, actions, isSaved = false, onOpen) }
         }
     }
 }
@@ -102,10 +157,31 @@ fun Header(text: String) {
 }
 
 @Composable
-private fun PlaceRow(p: Place, onOpen: (Place) -> Unit) {
+private fun PlaceRow(p: Place, actions: PlaceActions?, isSaved: Boolean, onOpen: (Place) -> Unit) {
+    var menu by remember { mutableStateOf(false) }
     ListItem(
         headlineContent = { Text(p.name) },
         supportingContent = { Text("%.4f, %.4f".format(p.lat, p.lon)) },
+        trailingContent = actions?.let { a ->
+            {
+                Box {
+                    IconButton(onClick = { menu = true }) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.actions))
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        val entries = buildList {
+                            if (isSaved) add(R.string.rename to a.rename) else add(R.string.add_to_saved to a.add)
+                            add(R.string.enable_alerts to a.alerts)
+                            add(R.string.new_sub to a.sub)
+                            if (isSaved) add(R.string.delete to a.delete)
+                        }
+                        entries.forEach { (text, act) ->
+                            DropdownMenuItem(text = { Text(stringResource(text)) }, onClick = { menu = false; act(p) })
+                        }
+                    }
+                }
+            }
+        },
         modifier = Modifier.clickable { onOpen(p) },
     )
     HorizontalDivider()

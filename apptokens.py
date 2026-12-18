@@ -88,18 +88,31 @@ class AppTokens:
             del self._data[k]
         return len(gone)
 
-    def revoke(self, user_id: int, key: str) -> dict | None:
-        """Отозвать по номеру из /app list (с 1) или по имени. Возвращает запись или None."""
+    def _find(self, user_id: int, key: str) -> dict | None:
+        """Устройство по номеру из /app list (с 1) или по имени."""
         rows = self.list(user_id)
         key = key.strip()
-        rec = None
         if key.isdigit() and 1 <= int(key) <= len(rows):
-            rec = rows[int(key) - 1]
-        else:
-            rec = next((v for v in rows if v["name"].lower() == key.lower()), None)
+            return rows[int(key) - 1]
+        return next((v for v in rows if v["name"].lower() == key.lower()), None)
+
+    def revoke(self, user_id: int, key: str) -> dict | None:
+        """Отозвать по номеру из /app list (с 1) или по имени. Возвращает запись или None."""
+        rec = self._find(user_id, key)
         if rec is None:
             return None
         self._drop(user_id, rec["name"])
+        self._save()
+        return rec
+
+    def set_level(self, user_id: int, key: str, level: str) -> dict | None:
+        """Права устройства: "read" — только просмотр, "full" — ещё и изменения. Токен прежний, QR не нужен."""
+        if level not in LEVELS:
+            return None
+        rec = self._find(user_id, key)
+        if rec is None:
+            return None
+        rec["level"] = level
         self._save()
         return rec
 

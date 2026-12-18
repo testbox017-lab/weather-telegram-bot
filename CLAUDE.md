@@ -31,7 +31,7 @@ Telegram-бот @MyWeatherOpenMeteobot на Python 3 + aiogram 3. Погода �
   FSM `Input.place/date/sub_time/rename/trip`, `ResetInputMiddleware`, `CurrentUserMiddleware` (contextvar текущего
   пользователя для prefs), `send_prompt`/`drop_prompt`.
 - `handlers/` — роутеры aiogram: `places`, `dates`, `subs`, `settings` (настройки, предупреждения, /ping),
-  `extras` (радар, модели, итоги недели, дача, логгер прогнозов), `app` (`/app add|list|revoke` — устройства
+  `extras` (радар, модели, итоги недели, дача, логгер прогнозов), `app` (`/app add|list|revoke|full|read` — устройства
   Android-приложения; только в личке, телефон привязан к чату, где сделали `/app add`), `trips` (поездки,
   `trip_reminder`), `weather` (погода, воздух, выходные, /start, /help, вопросы и голосовые).
   **`weather` подключается последним** — его обработчик ловит любой текст
@@ -44,7 +44,9 @@ Telegram-бот @MyWeatherOpenMeteobot на Python 3 + aiogram 3. Погода �
   `prefs.py`, `dates.py`, `databackup.py` (бэкап в Telegram), `geomag.py` (Kp NOAA, магнитные бури),
   `fsmstore.py` (FSM в базе), `db.py` (SQLite `bot.db`, переезд из JSON), `stats.py` (/stats), `health.py` + `healthcheck.py` (Docker HEALTHCHECK по `heartbeat.json`),
   `ask.py` (разбор коротких вопросов правилами ru/uk/en и ответ одной фразой), `stt.py` (голосовые: faster-whisper),
-  `api.py` (HTTP API для Android-приложения, aiohttp, `/api/v1/…`, токен `Authorization: Bearer`),
+  `api.py` (HTTP API для Android-приложения, aiohttp, `/api/v1/…`, токен `Authorization: Bearer`; изменения — POST
+  только для устройств `/app full` (иначе 403), через те же хранилища и `handlers.places.rename_everywhere`, каждое
+  дублируется в чат «📱 Из приложения: …»),
   `apptokens.py` (токены устройств: в базе только SHA-256, хранилище `app_tokens`; очередь удаления QR `app_qr` —
   переживает перезапуск, дочищается при старте `handlers/app.qr_cleaner`).
 - `i18n.py` + `translations.py` — переводы (см. правило ниже).
