@@ -101,8 +101,21 @@ object Push {
             .setContentIntent(pending)
             .setAutoCancel(true)
             .setCategory(if (kind == "alert") Notification.CATEGORY_ALARM else Notification.CATEGORY_MESSAGE)
-            .build()
-        ctx.getSystemService(NotificationManager::class.java).notify(key, 0, n)
+        if (kind == "alert") {
+            // «Погода» — сразу сводка для места предупреждения; «Отложить на час» — убрать и напомнить через час.
+            pushPlace(data)?.let {
+                n.addAction(Notification.Action.Builder(icon(ctx), ctx.getString(R.string.action_weather), pending).build())
+            }
+            n.addAction(Notification.Action.Builder(icon(ctx), ctx.getString(R.string.action_snooze), SnoozeReceiver.snooze(ctx, data, key)).build())
+        }
+        ctx.getSystemService(NotificationManager::class.java).notify(key, 0, n.build())
+    }
+
+    private fun icon(ctx: Context) = android.graphics.drawable.Icon.createWithResource(ctx, R.drawable.ic_notification)
+
+    /** Убрать уведомление (кнопка «Отложить»). */
+    fun cancel(ctx: Context, key: String) {
+        ctx.getSystemService(NotificationManager::class.java).cancel(key, 0)
     }
 
     private fun firebaseReady(ctx: Context) = FirebaseApp.getApps(ctx).isNotEmpty()

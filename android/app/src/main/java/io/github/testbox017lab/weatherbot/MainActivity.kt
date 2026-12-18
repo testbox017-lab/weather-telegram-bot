@@ -102,6 +102,7 @@ fun App(opened: PushMessage? = null, onOpened: () -> Unit = {}) {
                     val revoked = runCatching { Api(current).logout() }.isSuccess
                     Store.clear(ctx)  // до forget: новый FCM-токен после удаления не должен уйти боту
                     runCatching { Push.forget(ctx) }
+                    WeatherWidget.updateAll(ctx)  // виджет покажет «подключите телефон»
                     conn = null
                     Toast.makeText(ctx, if (revoked) R.string.logout_done else R.string.logout_offline, Toast.LENGTH_LONG).show()
                 }

@@ -89,6 +89,7 @@ fun MainScreen(conn: Connection, onLogout: () -> Unit, opened: PushMessage? = nu
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         Push.createChannels(ctx)
+        WeatherWidget.updateAll(ctx)  // виджет — свежая сводка при каждом запуске приложения
         Push.register(ctx)
     }
     val editing = Editing(if (canEdit) runner else null, version)

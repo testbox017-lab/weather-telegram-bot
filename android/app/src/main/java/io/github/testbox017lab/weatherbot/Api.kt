@@ -31,6 +31,20 @@ data class Trip(val title: String, val start: String, val end: String, val now: 
 /** Сообщение из ленты: то, что бот присылал сам. [place] — место, погоду которого открыть по нажатию. */
 data class FeedItem(val id: Int, val kind: String, val title: String, val text: String, val sent: Long, val place: Place?)
 
+/** Короткая сводка для виджета (GET /api/v1/widget). Числа могут отсутствовать — тогда null. */
+data class WidgetData(
+    val place: Place, val emoji: String, val text: String, val temp: Int?, val min: Int?, val max: Int?,
+    val rain: Int?, val updated: String,
+)
+
+fun parseWidget(o: JSONObject): WidgetData {
+    fun int(key: String): Int? = if (o.isNull(key) || !o.has(key)) null else o.optInt(key)
+    return WidgetData(
+        o.getJSONObject("place").place(), o.optString("emoji"), o.optString("text"),
+        int("temp"), int("min"), int("max"), int("rain"), o.optString("updated"),
+    )
+}
+
 data class Feed(val items: List<FeedItem>, val more: Boolean)
 
 /** Ответ GET /api/v1/feed. Вид, которого приложение не знает, считаем предупреждением (как в push). */
@@ -142,6 +156,12 @@ class Api(private val conn: Connection) {
 
     /** Лента сообщений бота, сначала новые; [before] — более старые, чем это сообщение. */
     suspend fun feed(before: Int? = null): Feed = parseFeed(get(if (before == null) "feed" else "feed?before=$before"))
+
+    /** Сводка для виджета: первое из «Моих мест» (иначе последнее). 404 — мест ещё нет. */
+    suspend fun widget(): WidgetData = parseWidget(widgetRaw())
+
+    /** Тот же ответ как JSON — виджет хранит последний удачный, чтобы показать его без связи. */
+    suspend fun widgetRaw(): JSONObject = get("widget")
 
     /** Отключить этот телефон в боте (как /app revoke): токен перестаёт действовать. */
     suspend fun logout() {

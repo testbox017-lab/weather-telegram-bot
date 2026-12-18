@@ -126,4 +126,13 @@
     <string name="exit_hint">«Закрыть» — приложение закроется, уведомления продолжат приходить. «Отключить» — бот забудет этот телефон (как /app revoke), снова подключить можно новым QR-кодом из /app add.</string>
     <string name="logout_done">Телефон отключён</string>
     <string name="logout_offline">Нет связи с ботом: телефон отключён только здесь. Уберите его в боте: /app revoke</string>
+    <string name="widget_description">Погода сейчас и на сегодня для первого из «Моих мест»</string>
+    <string name="widget_connect">Откройте приложение и подключите телефон</string>
+    <string name="widget_no_place">Добавьте место в боте или в приложении</string>
+    <string name="widget_offline">Нет связи с ботом</string>
+    <string name="widget_today">сегодня %1$d…%2$d°</string>
+    <string name="widget_rain">☔ %1$d%%</string>
+    <string name="widget_updated">обновлено %1$s</string>
+    <string name="action_weather">Погода</string>
+    <string name="action_snooze">Отложить на час</string>
 </resources>

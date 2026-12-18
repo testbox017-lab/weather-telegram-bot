@@ -32,6 +32,7 @@ from i18n import _
 from places import NAME_LIMIT, coords_name
 from prefs import current_user
 from table import format_table
+import weather as weather_mod
 from weather import Place
 
 VERSION = 1
@@ -142,6 +143,37 @@ async def weather(request: web.Request) -> web.Response:
                                             "wind_speed_10m", "wind_gusts_10m", "relative_humidity_2m",
                                             "precipitation", "is_day") if k in cur},
         "timezone": data.get("timezone"),
+        "updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    })
+
+
+async def widget(request: web.Request) -> web.Response:
+    """Короткая сводка для виджета на главном экране: место из запроса, иначе первое из «Моих мест»,
+    иначе последнее. Без графиков и длинного текста — виджет обновляется раз в 30 минут."""
+    uid = _user(request)
+    if "lat" in request.query or "lon" in request.query:
+        place = _place(request)
+    else:
+        saved = core.saved.list(uid)
+        place = saved[0] if saved else core.last_places.get(uid)
+        if place is None:
+            return _error(404, "no place")
+    data = await core.client.fetch(place, 1)
+    cur = data.get("current") or {}
+    day = data.get("daily") or {}
+
+    def first(key):
+        v = day.get(key) or [None]
+        return v[0]
+
+    code = cur.get("weather_code")
+    label, emoji = weather_mod.WMO.get(code, (None, "🌡"))
+    rnd = (lambda v: round(v) if isinstance(v, (int, float)) else None)
+    return web.json_response({
+        "place": _place_json(place), "emoji": emoji, "text": _(label) if label else "",
+        "temp": rnd(cur.get("temperature_2m")), "feels": rnd(cur.get("apparent_temperature")),
+        "min": rnd(first("temperature_2m_min")), "max": rnd(first("temperature_2m_max")),
+        "rain": first("precipitation_probability_max"), "wind": rnd(cur.get("wind_speed_10m")),
         "updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     })
 
@@ -413,6 +445,7 @@ def build_app(tokens, bot=None) -> web.Application:
     app.router.add_get("/api/v1/places", places)
     app.router.add_get("/api/v1/weather", weather)
     app.router.add_get("/api/v1/table", table)
+    app.router.add_get("/api/v1/widget", widget)
     app.router.add_get("/api/v1/alerts", alerts)
     app.router.add_get("/api/v1/subs", subscriptions)
     app.router.add_get("/api/v1/trips", trips)

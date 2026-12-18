@@ -68,7 +68,9 @@ Telegram-бот @MyWeatherOpenMeteobot на Python 3 + aiogram 3. Погода �
   и выпуск `app-vX.Y.Z` (patch+1 от последнего тега) с `weather-app-X.Y.Z.apk` и `.sha256`. Ручной тег `app-vX.Y.Z` тоже собирает.
   Push: `google-services.json` пишется в CI из секрета `GOOGLE_SERVICES_JSON` (в git нет; без него PR-сборка идёт
   без push, а выпуск падает), каналы уведомлений по видам + «ночью без звука», вкладка «Сообщения» (лента с фильтром), нажатие на push открывает
-  погоду места (если есть) или текст.
+  погоду места (если есть) или текст; у предупреждений кнопки «Погода» и «Отложить на час» (`SnoozeReceiver`,
+  неточный AlarmManager). Виджет `WeatherWidget` (RemoteViews, `updatePeriodMillis` 30 мин, `GET /api/v1/widget` —
+  первое из «Моих мест», иначе последнее; без связи — последняя удачная сводка).
   Правки только в `android/` бота не передеплоивают. Обновление в приложении: HEAD `github.com/…/releases/latest`
   (не api.github.com — лимит 60/ч). Локально: `cd android && ./gradlew assembleDebug lintDebug testDebugUnitTest`
   (нужен Android SDK; облачному контейнеру — доступ к dl.google.com, Maven Central иногда отвечает 429 — повторить).

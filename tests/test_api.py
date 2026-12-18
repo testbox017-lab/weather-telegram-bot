@@ -577,3 +577,28 @@ async def test_phone_logs_out_itself(stores):
         assert (await c.post("/api/v1/logout", headers={"Authorization": f"Bearer {other}"})).status == 401
     finally:
         await c.close()
+
+
+@pytest.mark.asyncio
+async def test_widget_short_summary(client, monkeypatch):
+    calls = []
+
+    class Client:
+        async def fetch(self, place, days):
+            calls.append((place.name, days))
+            return {"current": {"temperature_2m": -3.6, "apparent_temperature": -8.2, "weather_code": 71,
+                                "wind_speed_10m": 4.4},
+                    "daily": {"temperature_2m_min": [-7.4], "temperature_2m_max": [-1.2],
+                              "precipitation_probability_max": [60]}}
+
+    monkeypatch.setattr(core, "client", Client(), raising=False)
+    r = await get(client, "/api/v1/widget")
+    assert r.status == 404 and (await r.json())["error"] == "no place"  # мест ещё нет
+    core.last_places.set(UID, Place("Киев", 50.45, 30.52))
+    assert (await (await get(client, "/api/v1/widget")).json())["place"]["name"] == "Киев"
+    core.saved.add(UID, BAKHMACH)  # «Мои места» важнее последнего
+    body = await (await get(client, "/api/v1/widget")).json()
+    assert body["place"]["name"] == "Бахмач" and body["emoji"] == "🌨" and body["text"] == "Небольшой снег"
+    assert (body["temp"], body["feels"], body["min"], body["max"], body["rain"], body["wind"]) == (-4, -8, -7, -1, 60, 4)
+    body = await (await get(client, "/api/v1/widget?lat=50.45&lon=30.52")).json()
+    assert body["place"]["lat"] == 50.45 and calls[-1][1] == 1
