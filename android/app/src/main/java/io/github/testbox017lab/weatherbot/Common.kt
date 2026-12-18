@@ -1,0 +1,102 @@
+package io.github.testbox017lab.weatherbot
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import android.content.res.Resources
+import java.io.IOException
+
+/** Понятный текст ошибки: телефон не узнан / нет связи (Tailscale) / прочее. */
+fun errorText(res: Resources, e: Throwable): String = when {
+    e is ApiException && e.code == 401 -> res.getString(R.string.err_unauthorized)
+    e is IOException -> res.getString(R.string.err_network)
+    else -> res.getString(R.string.err_other, e.message ?: e.javaClass.simpleName)
+}
+
+private sealed interface Load<out T> {
+    data object Loading : Load<Nothing>
+    data class Ok<T>(val value: T) : Load<T>
+    data class Failed(val error: Throwable) : Load<Nothing>
+}
+
+/**
+ * Загрузка с экраном ожидания, ошибкой с кнопкой «Повторить» и обновлением жестом вниз.
+ * [key] — при его смене данные грузятся заново.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun <T> Loader(
+    key: Any?,
+    load: suspend () -> T,
+    content: @Composable (T) -> Unit,
+) {
+    val res = LocalResources.current
+    var state by remember(key) { mutableStateOf<Load<T>>(Load.Loading) }
+    var refreshing by remember(key) { mutableStateOf(false) }
+    var attempt by remember(key) { mutableIntStateOf(0) }
+    LaunchedEffect(key, attempt) {
+        state = try {
+            Load.Ok(load())
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Load.Failed(e)
+        }
+        refreshing = false
+    }
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = { refreshing = true; attempt++ },
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        when (val s = state) {
+            is Load.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+            is Load.Failed -> Column(
+                Modifier.fillMaxSize().padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(errorText(res, s.error), textAlign = TextAlign.Center)
+                Button(onClick = { state = Load.Loading; attempt++ }) { Text(stringResource(R.string.retry)) }
+            }
+            is Load.Ok -> content(s.value)
+        }
+    }
+}
+
+@Composable
+fun EmptyText(text: String) {
+    // Прокрутка нужна, чтобы и пустой экран обновлялся жестом вниз.
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(text, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
+    }
+}

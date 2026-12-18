@@ -1,0 +1,184 @@
+package io.github.testbox017lab.weatherbot
+
+import android.app.LocaleManager
+import android.os.LocaleList
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+
+@Composable
+fun SettingsTab(api: Api, conn: Connection, onLogout: () -> Unit, modifier: Modifier) {
+    var confirmLogout by remember { mutableStateOf(false) }
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ConnectionSection(api, conn)
+        HorizontalDivider()
+        LanguageSection()
+        HorizontalDivider()
+        UpdateSection()
+        HorizontalDivider()
+        OutlinedButton(onClick = { confirmLogout = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.settings_logout))
+        }
+    }
+    if (confirmLogout) {
+        AlertDialog(
+            onDismissRequest = { confirmLogout = false },
+            title = { Text(stringResource(R.string.logout_confirm_title)) },
+            text = { Text(stringResource(R.string.logout_confirm_text)) },
+            confirmButton = {
+                TextButton(onClick = { confirmLogout = false; onLogout() }) { Text(stringResource(R.string.logout_yes)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmLogout = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ConnectionSection(api: Api, conn: Connection) {
+    val res = LocalResources.current
+    var me by remember { mutableStateOf<Me?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(conn) {
+        try {
+            me = api.me()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = errorText(res, e)
+        }
+    }
+    Text(stringResource(R.string.settings_connection), style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.settings_server, conn.url.substringAfter("://")))
+    me?.let {
+        Text(stringResource(R.string.settings_device, it.device))
+        Text(stringResource(if (it.level == "full") R.string.settings_level_full else R.string.settings_level_read))
+        Text(stringResource(R.string.settings_bot_version, it.botVersion))
+    }
+    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+}
+
+/** Язык самого приложения (Android 13+: LocaleManager). Язык прогнозов — в боте, /language. */
+@Composable
+private fun LanguageSection() {
+    val ctx = LocalContext.current
+    val lm = remember { ctx.getSystemService(LocaleManager::class.java) }
+    val current = remember { lm.applicationLocales.toLanguageTags().substringBefore('-') }
+    val options = listOf(
+        "" to stringResource(R.string.lang_system),
+        "ru" to "Русский",
+        "uk" to "Українська",
+        "en" to "English",
+    )
+    Text(stringResource(R.string.settings_language), style = MaterialTheme.typography.titleMedium)
+    options.forEach { (tag, label) ->
+        Row(
+            Modifier.fillMaxWidth().selectable(selected = current == tag, onClick = {
+                lm.applicationLocales = if (tag.isEmpty()) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(tag)
+            }).padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RadioButton(selected = current == tag, onClick = null)
+            Text(label, Modifier.padding(start = 12.dp))
+        }
+    }
+    Text(stringResource(R.string.settings_language_note), style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+private fun UpdateSection() {
+    val ctx = LocalContext.current
+    val res = LocalResources.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var found by remember { mutableStateOf<String?>(null) }
+
+    Text(stringResource(R.string.settings_updates), style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.app_version, BuildConfig.VERSION_NAME))
+    if (busy) {
+        CircularProgressIndicator()
+    } else if (found != null) {
+        Button(onClick = {
+            val version = found ?: return@Button
+            if (!Updater.ensureCanInstall(ctx)) {
+                status = res.getString(R.string.update_allow)
+                return@Button
+            }
+            busy = true
+            status = res.getString(R.string.update_downloading)
+            scope.launch {
+                status = try {
+                    Updater.install(ctx, Updater.download(ctx, version))
+                    null
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Updater.NotReady) {
+                    res.getString(R.string.update_building)
+                } catch (e: Updater.BadHash) {
+                    res.getString(R.string.update_bad_hash)
+                } catch (e: Exception) {
+                    errorText(res, e)
+                } finally {
+                    busy = false
+                }
+            }
+        }) { Text(stringResource(R.string.update_install)) }
+    } else {
+        Button(onClick = {
+            busy = true
+            status = res.getString(R.string.update_checking)
+            scope.launch {
+                status = try {
+                    val latest = Updater.latest()
+                    if (latest != null && Updater.isNewer(latest, BuildConfig.VERSION_NAME)) {
+                        found = latest
+                        res.getString(R.string.update_found, latest)
+                    } else {
+                        res.getString(R.string.update_latest)
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    errorText(res, e)
+                } finally {
+                    busy = false
+                }
+            }
+        }) { Text(stringResource(R.string.check_updates)) }
+    }
+    status?.let { Text(it) }
+}

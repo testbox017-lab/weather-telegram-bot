@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Бот доступен только внутри Tailscale (трафик уже шифрует WireGuard), поэтому http разрешён
+     лишь для имён *.ts.net. Всё остальное (GitHub для обновлений) — только https. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">ts.net</domain>
+    </domain-config>
+</network-security-config>

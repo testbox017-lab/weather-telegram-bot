@@ -52,6 +52,14 @@ Telegram-бот @MyWeatherOpenMeteobot на Python 3 + aiogram 3. Погода �
   `i18n_keys.py --missing en`.
 - `deploy/` — `deploy.sh`, `backup.sh`, `watchdog.sh`, `install-server.sh`, `install-watchdog.sh`, systemd-юнит.
 - `tests/` — ~1900 тестов pytest (с параметризацией), включая `test_flows.py` (настоящий диспетчер с фейковой сессией Telegram).
+- `android/` — Android-приложение (Kotlin + Jetpack Compose, minSdk 33 — самый старый телефон в семье на Android 13;
+  AGP 9.5, Gradle 9.6, compileSdk 37.2 — Compose 1.13 требует 37.1+). Читает `api.py`, подключается QR-кодом из `/app add`.
+  Сборка — `.github/workflows/android.yml`: на PR debug-APK + `lintDebug` (NewApi = ошибка) + юнит-тесты, после мержа
+  в main — release-APK (R8, ~2,5 МБ, подпись из секретов `ANDROID_KEYSTORE_BASE64/_PASSWORD`, `ANDROID_KEY_ALIAS/_PASSWORD`)
+  и выпуск `app-vX.Y.Z` (patch+1 от последнего тега) с `weather-app-X.Y.Z.apk` и `.sha256`. Ручной тег `app-vX.Y.Z` тоже собирает.
+  Правки только в `android/` бота не передеплоивают. Обновление в приложении: HEAD `github.com/…/releases/latest`
+  (не api.github.com — лимит 60/ч). Локально: `cd android && ./gradlew assembleDebug lintDebug testDebugUnitTest`
+  (нужен Android SDK; облачному контейнеру — доступ к dl.google.com, Maven Central иногда отвечает 429 — повторить).
 - Windows: `start_bot.bat` / `stop_bot.bat` / `backup_pull.bat` (скачать свежий бэкап с сервера).
 
 Данные пользователей — SQLite `bot.db` в `DATA_DIR` (на сервере `/opt/weather-bot/data`, в git не попадает).
@@ -109,6 +117,11 @@ Enter отправляет только «/cmd» (автодополнение �
   диск >80 %, сбои Open-Meteo, перезагрузка. Пишет в `ADMIN_CHAT_ID` или единственному пользователю.
 - На старом сервере есть **чужой для репо** `monitor_bot` (`/opt/monitor_bot`, systemd `monitor-bot.service`)
   — он слал «🌐 Сетевые ошибки» / «⚠ Ошибки в логах». Решено оставить как есть.
+- **API для приложения** (с 18.12.2026, с согласия Дмитрия): в `.env` `API_PORT=8085` и
+  `API_PUBLIC_URL=http://vps-e1465a4c.taile8bb5f.ts.net:8085`; порт опубликован только на 127.0.0.1 файлом
+  `/opt/weather-bot/docker-compose.override.yml` (не в git — `git pull` при деплое его не трогает); в tailnet его отдаёт
+  `tailscale serve --bg --tcp=8085 tcp://127.0.0.1:8085`. Tailscale на сервере стоял и раньше: там же `serve` 8081 для
+  чужого alerts_bot — не трогать, имя хоста не менять. Закрыть доступ: `sudo tailscale serve --tcp=8085 off`.
 - `unattended-upgrades` с авто-перезагрузкой в 02:00 UTC; бот поднимается сам.
 - Любые изменения на сервере (`.env`, cron, ssh) — только с явного согласия Дмитрия.
 

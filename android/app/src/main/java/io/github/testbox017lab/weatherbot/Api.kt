@@ -1,0 +1,122 @@
+package io.github.testbox017lab.weatherbot
+
+import android.util.Base64
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+/** Ответ бота с кодом ошибки (401 — телефон не узнан, 400 — неверный запрос, 500 — ошибка в боте). */
+class ApiException(val code: Int, message: String) : Exception(message)
+
+data class Place(val name: String, val lat: Double, val lon: Double)
+
+data class Places(val saved: List<Place>, val recent: List<Place>, val last: Place?)
+
+data class Weather(val text: String, val charts: List<ByteArray>, val updated: String)
+
+data class Me(val device: String, val level: String, val lang: String, val botVersion: String)
+
+data class AlertPlace(val name: String, val kinds: List<String>)
+
+data class Sub(val name: String, val schedule: String, val short: Boolean, val condition: String?, val next: String?)
+
+data class Trip(val title: String, val start: String, val end: String, val now: Boolean)
+
+/** Данные из QR-кода команды /app add: {"v":1,"url":"http://…:8085","token":"…"}. */
+data class Connection(val url: String, val token: String) {
+    companion object {
+        fun fromQr(text: String): Connection? = runCatching {
+            val o = JSONObject(text)
+            val url = o.getString("url").trimEnd('/')
+            val token = o.getString("token")
+            if (o.optInt("v") != 1 || token.isBlank() || !(url.startsWith("http://") || url.startsWith("https://"))) null
+            else Connection(url, token)
+        }.getOrNull()
+    }
+}
+
+/** Клиент HTTP API бота (api.py). Все пути — под /api/v1/, токен — в заголовке Authorization. */
+class Api(private val conn: Connection) {
+
+    private suspend fun get(path: String): JSONObject = withContext(Dispatchers.IO) {
+        val http = URL(conn.url + "/api/v1/" + path).openConnection() as HttpURLConnection
+        http.connectTimeout = 10_000
+        http.readTimeout = 60_000          // первая норма для нового места считается несколько секунд
+        http.setRequestProperty("Authorization", "Bearer " + conn.token)
+        http.setRequestProperty("Accept", "application/json")
+        try {
+            val code = http.responseCode
+            val stream = if (code in 200..299) http.inputStream else http.errorStream
+            val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                val msg = runCatching { JSONObject(body).optString("error") }.getOrNull()
+                throw ApiException(code, msg?.ifBlank { null } ?: "HTTP $code")
+            }
+            JSONObject(body)
+        } finally {
+            http.disconnect()
+        }
+    }
+
+    private fun coords(p: Place) =
+        "lat=" + URLEncoder.encode(p.lat.toString(), "UTF-8") + "&lon=" + URLEncoder.encode(p.lon.toString(), "UTF-8")
+
+    suspend fun me(): Me {
+        val o = get("me")
+        return Me(o.optString("device"), o.optString("level", "read"), o.optString("lang"), o.optString("version"))
+    }
+
+    suspend fun places(): Places {
+        val o = get("places")
+        return Places(
+            saved = o.optJSONArray("places").places(),
+            recent = o.optJSONArray("recent").places(),
+            last = o.optJSONObject("last")?.place(),
+        )
+    }
+
+    suspend fun weather(p: Place, week: Boolean): Weather {
+        val o = get("weather?" + coords(p) + "&days=" + (if (week) 7 else 1))
+        val charts = o.optJSONArray("charts").strings().map { Base64.decode(it, Base64.DEFAULT) }
+        return Weather(o.optString("text"), charts, o.optString("updated"))
+    }
+
+    suspend fun table(p: Place): String = get("table?" + coords(p)).optString("text")
+
+    suspend fun alerts(): List<AlertPlace> = get("alerts").optJSONArray("alerts").objects().map { a ->
+        val kinds = a.optJSONArray("kinds").objects().filter { it.optBoolean("on") }.map { it.optString("label") }
+        AlertPlace(a.optString("name"), kinds)
+    }
+
+    suspend fun subs(): List<Sub> = get("subs").optJSONArray("subs").objects().map {
+        Sub(it.optString("name"), it.optString("schedule"), it.optBoolean("short"),
+            it.optStringOrNull("condition"), it.optStringOrNull("next"))
+    }
+
+    suspend fun trips(): List<Trip> {
+        val o = get("trips")
+        val today = o.optString("today")
+        return o.optJSONArray("trips").objects().map {
+            val start = it.optString("start")
+            val end = it.optString("end")
+            Trip(it.optString("title"), start, end, today.isNotEmpty() && start <= today && today <= end)
+        }
+    }
+}
+
+private fun JSONObject.place() = Place(optString("name"), optDouble("lat"), optDouble("lon"))
+
+private fun JSONObject.optStringOrNull(key: String): String? =
+    if (isNull(key)) null else optString(key).ifBlank { null }
+
+private fun JSONArray?.objects(): List<JSONObject> =
+    if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
+
+private fun JSONArray?.strings(): List<String> =
+    if (this == null) emptyList() else (0 until length()).map { optString(it) }
+
+private fun JSONArray?.places(): List<Place> = objects().map { it.place() }
