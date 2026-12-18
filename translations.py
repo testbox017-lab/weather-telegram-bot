@@ -1400,3 +1400,48 @@ T.update({
                                           "⏳ {days}: the forecast will be available on {when}"),
     "— нет данных": ("— немає даних", "— no data"),
 })
+
+# ---------- Android-приложение: /app (handlers/app.py) ----------
+T.update({
+    "📱 <b>Приложение для Android</b>\n\nТелефон увидит ваши места, рассылки, предупреждения и настройки "
+    "из этого чата.\n\n/app add <i>имя</i> — подключить телефон (пришлю QR-код)\n"
+    "/app list — подключённые устройства\n/app revoke <i>номер или имя</i> — отключить устройство": (
+        "📱 <b>Застосунок для Android</b>\n\nТелефон бачитиме ваші місця, розсилки, попередження й налаштування "
+        "з цього чату.\n\n/app add <i>ім'я</i> — підключити телефон (надішлю QR-код)\n"
+        "/app list — підключені пристрої\n/app revoke <i>номер або ім'я</i> — відключити пристрій",
+        "📱 <b>Android app</b>\n\nThe phone will see your places, subscriptions, alerts and settings "
+        "from this chat.\n\n/app add <i>name</i> — connect a phone (I'll send a QR code)\n"
+        "/app list — connected devices\n/app revoke <i>number or name</i> — disconnect a device"),
+    "Приложение подключается в личном чате с ботом: телефон получает места и настройки того чата, "
+    "где сделали /app add": (
+        "Застосунок підключається в особистому чаті з ботом: телефон отримує місця й налаштування того чату, "
+        "де зробили /app add",
+        "Connect the app in a private chat with the bot: the phone gets the places and settings of the chat "
+        "where you ran /app add"),
+    "Подключённых устройств нет. Подключить: /app add <i>имя</i>": (
+        "Підключених пристроїв немає. Підключити: /app add <i>ім'я</i>",
+        "No connected devices. Connect one: /app add <i>name</i>"),
+    "📱 <b>Устройства</b>": ("📱 <b>Пристрої</b>", "📱 <b>Devices</b>"),
+    "📱 Отсканируйте код в приложении. Сообщение удалится через 5 минут.": (
+        "📱 Відскануйте код у застосунку. Повідомлення видалиться за 5 хвилин.",
+        "📱 Scan the code in the app. This message will be deleted in 5 minutes."),
+    "ещё не подключалось": ("ще не підключався", "not connected yet"),
+    "{i}. {name} — выдан {created}, последний запрос: {last}": (
+        "{i}. {name} — видано {created}, останній запит: {last}",
+        "{i}. {name} — issued {created}, last request: {last}"),
+    "Адрес API не задан (API_PUBLIC_URL в .env) — приложение попросит ввести его вручную.": (
+        "Адресу API не задано (API_PUBLIC_URL у .env) — застосунок попросить ввести її вручну.",
+        "The API address is not set (API_PUBLIC_URL in .env) — the app will ask you to enter it."),
+    "⚠️ API сейчас выключен: в .env нет API_PORT.": (
+        "⚠️ API зараз вимкнено: у .env немає API_PORT.",
+        "⚠️ The API is off right now: there is no API_PORT in .env."),
+    "Уже подключено слишком много устройств. Отключите лишнее: /app list": (
+        "Вже підключено забагато пристроїв. Відключіть зайве: /app list",
+        "Too many devices are connected. Disconnect one: /app list"),
+    "Не удалось сделать QR-код, попробуйте позже 🙏": (
+        "Не вдалося зробити QR-код, спробуйте пізніше 🙏",
+        "Couldn't make the QR code, try again later 🙏"),
+    "📴 Устройство «{name}» отключено": ("📴 Пристрій «{name}» відключено", "📴 Device “{name}” disconnected"),
+    "Нет такого устройства. Список: /app list": (
+        "Немає такого пристрою. Список: /app list", "No such device. List: /app list"),
+})
