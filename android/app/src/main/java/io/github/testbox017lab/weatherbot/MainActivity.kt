@@ -2,6 +2,7 @@ package io.github.testbox017lab.weatherbot
 
 import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -97,9 +98,12 @@ fun App(opened: PushMessage? = null, onOpened: () -> Unit = {}) {
             onOpened = onOpened,
             onLogout = {
                 scope.launch {
-                    Push.unregister(ctx)  // бот перестанет слать push на этот телефон
-                    Store.clear(ctx)
+                    // бот отзывает токен (как /app revoke) и перестаёт слать push; нет связи — подскажем /app revoke
+                    val revoked = runCatching { Api(current).logout() }.isSuccess
+                    Store.clear(ctx)  // до forget: новый FCM-токен после удаления не должен уйти боту
+                    runCatching { Push.forget(ctx) }
                     conn = null
+                    Toast.makeText(ctx, if (revoked) R.string.logout_done else R.string.logout_offline, Toast.LENGTH_LONG).show()
                 }
             },
         )

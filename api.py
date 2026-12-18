@@ -251,6 +251,19 @@ async def register_push(request: web.Request) -> web.Response:
     return web.json_response({"ok": True, "enabled": push.fcm is not None})
 
 
+async def logout(request: web.Request) -> web.Response:
+    """Телефон отключается сам (кнопка в приложении): токен отзывается, как /app revoke. Можно с любым уровнем.
+    Последний телефон чата — лента больше не нужна. В чат — дубль «📱 Из приложения»."""
+    rec = request.app[TOKEN_KEY].revoke_token(_bearer(request))
+    if rec is None:
+        return _error(401, "unauthorized")
+    uid = rec["user"]
+    if not request.app[TOKEN_KEY].list(uid):
+        core.app_feed.clear(uid)
+    await _notify(request, _("📴 Устройство «{name}» отключено", name=rec["name"]))
+    return web.json_response({"ok": True})
+
+
 async def feed(request: web.Request) -> web.Response:
     """Лента сообщений, которые бот присылал сам (как в чате): сначала новые. ?before=<id> — более старые,
     ?limit= (по умолчанию и не больше 300). Заголовок — по виду, на языке из /settings."""
@@ -406,6 +419,7 @@ def build_app(tokens, bot=None) -> web.Application:
     app.router.add_get("/api/v1/search", search)
     app.router.add_get("/api/v1/feed", feed)
     app.router.add_post("/api/v1/push", register_push)
+    app.router.add_post("/api/v1/logout", logout)
     app.router.add_post("/api/v1/places", place_add)
     app.router.add_post("/api/v1/places/rename", place_rename)
     app.router.add_post("/api/v1/places/delete", place_delete)

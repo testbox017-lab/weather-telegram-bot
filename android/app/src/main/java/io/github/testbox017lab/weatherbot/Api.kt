@@ -143,6 +143,11 @@ class Api(private val conn: Connection) {
     /** Лента сообщений бота, сначала новые; [before] — более старые, чем это сообщение. */
     suspend fun feed(before: Int? = null): Feed = parseFeed(get(if (before == null) "feed" else "feed?before=$before"))
 
+    /** Отключить этот телефон в боте (как /app revoke): токен перестаёт действовать. */
+    suspend fun logout() {
+        request("logout", JSONObject())
+    }
+
     /** FCM-токен телефона для push (null — больше не присылать). Можно и телефону «только просмотр». */
     suspend fun registerPush(token: String?) {
         request("push", JSONObject().put("token", token ?: JSONObject.NULL))

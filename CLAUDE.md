@@ -45,7 +45,7 @@ Telegram-бот @MyWeatherOpenMeteobot на Python 3 + aiogram 3. Погода �
   `fsmstore.py` (FSM в базе), `db.py` (SQLite `bot.db`, переезд из JSON), `stats.py` (/stats), `health.py` + `healthcheck.py` (Docker HEALTHCHECK по `heartbeat.json`),
   `ask.py` (разбор коротких вопросов правилами ru/uk/en и ответ одной фразой), `stt.py` (голосовые: faster-whisper),
   `api.py` (HTTP API для Android-приложения, aiohttp, `/api/v1/…`, токен `Authorization: Bearer`; изменения — POST
-  только для устройств `/app full` (иначе 403), через те же хранилища и `handlers.places.rename_everywhere`, каждое
+  только для устройств `/app full` (иначе 403; `POST /api/v1/logout` — телефон отключается сам, любой уровень), через те же хранилища и `handlers.places.rename_everywhere`, каждое
   дублируется в чат «📱 Из приложения: …»),
   `push.py` (push в приложение через FCM HTTP v1, JWT сервисного аккаунта подписывается `cryptography`; выключено без
   `FCM_CREDENTIALS`. **Всё, что бот шлёт сам, — через `push.send(bot, uid, text, kind, key)`** (Telegram + push на
