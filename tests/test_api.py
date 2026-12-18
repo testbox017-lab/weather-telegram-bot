@@ -322,7 +322,7 @@ async def test_app_list_and_revoke(owner):
     owner.issue(UID, "Pixel")
     m = FakeMessage(UID)
     await app_router.app_cmd(m, cmd("list"))
-    assert "1. Pixel" in m.texts[-1] and "ещё не подключалось" in m.texts[-1]
+    assert "1. 👁 Pixel" in m.texts[-1] and "ещё не подключалось" in m.texts[-1]
     await app_router.app_cmd(m, cmd("revoke 1"))
     assert "Pixel" in m.texts[-1] and owner.list(UID) == []
     await app_router.app_cmd(m, cmd("revoke 1"))
@@ -375,3 +375,182 @@ async def test_clean_due_deletes_expired_only(stores):
     assert await app_router.clean_due(bot, now) == 2
     assert bot.deleted == [(UID, 1)]
     assert core.app_qr.due(now + timedelta(minutes=5)) == [(UID, 3)]  # неудачное тоже снято с очереди
+
+
+# ---------- Изменения из приложения (/app full) ----------
+
+class SendBot:
+    def __init__(self):
+        self.sent = []
+
+    async def send_message(self, chat_id, text, **kw):
+        self.sent.append((chat_id, text))
+
+
+@pytest_asyncio.fixture
+async def full(stores):
+    bot = SendBot()
+    c = TestClient(TestServer(api.build_app(stores, bot)))
+    await c.start_server()
+    c.headers = {"Authorization": f"Bearer {stores.issue(UID, 'Pixel', level='full')}"}
+    c.bot = bot
+    yield c
+    await c.close()
+
+
+async def post(c, path, body):
+    return await c.post(path, json=body, headers=c.headers)
+
+
+PLACE = {"name": "Бахмач", "lat": 51.18, "lon": 32.83}
+
+
+def test_set_level_by_number_and_name(tmp_path):
+    t = AppTokens(tmp_path / "app_tokens.json")
+    token = t.issue(UID, "Pixel")
+    assert t.set_level(UID, "1", "full")["level"] == "full"
+    assert AppTokens(tmp_path / "app_tokens.json").check(token)["level"] == "full"  # сохранилось в базе
+    assert t.set_level(UID, "pixel", "read")["level"] == "read"
+    assert t.set_level(UID, "nope", "full") is None
+    assert t.set_level(UID, "1", "admin") is None
+
+
+@pytest.mark.asyncio
+async def test_app_full_and_read(owner):
+    token = owner.issue(UID, "Pixel")
+    m = FakeMessage(UID)
+    await app_router.app_cmd(m, cmd("full 1"))
+    assert "Из приложения" in m.texts[-1] and owner.check(token)["level"] == "full"
+    await app_router.app_cmd(m, cmd("list"))
+    assert "1. ✏️ Pixel" in m.texts[-1]
+    await app_router.app_cmd(m, cmd("read Pixel"))
+    assert owner.check(token)["level"] == "read"
+    await app_router.app_cmd(m, cmd("full 7"))
+    assert "Нет такого" in m.texts[-1]
+
+
+@pytest.mark.asyncio
+async def test_read_only_device_cannot_change(client):
+    r = await post(client, "/api/v1/places", PLACE)
+    assert r.status == 403 and (await r.json())["error"] == "read only"
+    assert core.saved.list(UID) == []
+
+
+@pytest.mark.asyncio
+async def test_bad_body_is_400(full):
+    r = await full.post("/api/v1/places", data="not json", headers=full.headers)
+    assert r.status == 400
+    assert (await post(full, "/api/v1/places", {"name": "x"})).status == 400
+    assert (await post(full, "/api/v1/places", {"lat": 95, "lon": 0})).status == 400
+    assert full.bot.sent == []
+
+
+@pytest.mark.asyncio
+async def test_place_add_rename_delete_with_telegram_copy(full):
+    r = await post(full, "/api/v1/places", PLACE)
+    body = await r.json()
+    assert r.status == 200 and body["result"] == "added" and "Бахмач" in body["message"]
+    assert [p.name for p in core.saved.list(UID)] == ["Бахмач"]
+    assert full.bot.sent[-1][0] == UID and full.bot.sent[-1][1].startswith("📱 Из приложения: ")
+    assert (await (await post(full, "/api/v1/places", PLACE)).json())["result"] == "exists"
+
+    core.subs.add(UID, BAKHMACH, {"times": ["08:00"]}, "Europe/Kyiv", datetime.now(timezone.utc))
+    r = await post(full, "/api/v1/places/rename", {**PLACE, "new_name": "Дача <1>"})
+    assert r.status == 200
+    assert core.saved.list(UID)[0].name == "Дача <1>" and core.saved.is_custom(UID, 51.18, 32.83)
+    assert core.subs.list(UID)[0]["name"] == "Дача <1>"  # как кнопка «✏️ Переименовать» — везде
+    assert "&lt;1&gt;" in full.bot.sent[-1][1]  # HTML в Telegram экранирован
+    assert (await post(full, "/api/v1/places/rename", {**PLACE, "new_name": ""})).status == 400
+
+    r = await post(full, "/api/v1/places/delete", PLACE)
+    assert r.status == 200 and core.saved.list(UID) == []
+    assert (await post(full, "/api/v1/places/delete", PLACE)).status == 404
+    assert (await post(full, "/api/v1/places/rename", {**PLACE, "new_name": "Х"})).status == 404
+
+
+@pytest.mark.asyncio
+async def test_rename_to_taken_name(full):
+    core.saved.add(UID, BAKHMACH)
+    core.saved.add(UID, Place("Киев", 50.45, 30.52))
+    r = await post(full, "/api/v1/places/rename", {**PLACE, "new_name": "киев"})
+    assert r.status == 409 and (await r.json())["error"] == "name taken"
+
+
+@pytest.mark.asyncio
+async def test_alerts_add_toggle_delete(full):
+    r = await post(full, "/api/v1/alerts", PLACE)
+    aid = (await r.json())["id"]
+    assert core.alerts.get(UID, aid)["kinds"]
+    r = await post(full, "/api/v1/alerts/toggle", {"id": aid, "kind": "frost"})
+    assert (await r.json())["on"] is False and "frost" not in core.alerts.get(UID, aid)["kinds"]
+    assert "выключено" in full.bot.sent[-1][1]
+    r = await post(full, "/api/v1/alerts/toggle", {"id": aid, "kind": "frost"})
+    assert (await r.json())["on"] is True
+    assert (await post(full, "/api/v1/alerts/toggle", {"id": aid, "kind": "bogus"})).status == 400
+    assert (await post(full, "/api/v1/alerts/toggle", {"id": 99, "kind": "frost"})).status == 404
+    assert (await post(full, "/api/v1/alerts/delete", {"id": aid})).status == 200
+    assert core.alerts.list(UID) == []
+    assert (await post(full, "/api/v1/alerts/delete", {"id": "x"})).status == 400
+
+
+@pytest.mark.asyncio
+async def test_subs_add_short_delete(full, monkeypatch):
+    class Client:
+        async def timezone(self, place):
+            return "Europe/Kyiv"
+
+    monkeypatch.setattr(core, "client", Client(), raising=False)
+    r = await post(full, "/api/v1/subs", {**PLACE, "schedule": "по будням 07:30", "condition": "если дождь",
+                                         "short": True})
+    body = await r.json()
+    assert r.status == 200, body
+    sub = core.subs.list(UID)[0]
+    assert sub["sched"] == {"times": ["07:30"], "days": [0, 1, 2, 3, 4]} and sub["cond"] == "precip"
+    assert sub["short"] is True and sub["tz"] == "Europe/Kyiv"
+    assert (await post(full, "/api/v1/subs", {**PLACE, "schedule": "иногда"})).status == 400
+    assert (await post(full, "/api/v1/subs", {**PLACE, "schedule": "08:00", "condition": "???"})).status == 400
+    r = await post(full, "/api/v1/subs/short", {"id": sub["id"]})
+    assert (await r.json())["short"] is False
+    assert (await post(full, "/api/v1/subs/delete", {"id": sub["id"]})).status == 200
+    assert core.subs.list(UID) == []
+    assert (await post(full, "/api/v1/subs/delete", {"id": sub["id"]})).status == 404
+
+
+@pytest.mark.asyncio
+async def test_subs_timezone_failure(full, monkeypatch):
+    class Client:
+        async def timezone(self, place):
+            raise RuntimeError("down")
+
+    monkeypatch.setattr(core, "client", Client(), raising=False)
+    r = await post(full, "/api/v1/subs", {**PLACE, "schedule": "08:00"})
+    assert r.status == 502 and core.subs.list(UID) == [] and full.bot.sent == []
+
+
+@pytest.mark.asyncio
+async def test_search_uses_bot_geocoder(client, monkeypatch):
+    class Client:
+        async def find_cities(self, q):
+            assert q == "Бахмач"
+            return [BAKHMACH, Place("Бахмач-2", 51.2, 32.8)], False
+
+    monkeypatch.setattr(core, "client", Client(), raising=False)
+    r = await client.get("/api/v1/search?q=%20%D0%91%D0%B0%D1%85%D0%BC%D0%B0%D1%87", headers=client.headers)
+    assert [p["name"] for p in (await r.json())["places"]] == ["Бахмач", "Бахмач-2"]
+    assert (await client.get("/api/v1/search?q=a", headers=client.headers)).status == 400
+
+
+@pytest.mark.asyncio
+async def test_telegram_copy_failure_does_not_break_change(stores):
+    class BrokenBot:
+        async def send_message(self, *a, **kw):
+            raise RuntimeError("blocked")
+
+    c = TestClient(TestServer(api.build_app(stores, BrokenBot())))
+    await c.start_server()
+    try:
+        headers = {"Authorization": f"Bearer {stores.issue(UID, 'Pixel', level='full')}"}
+        r = await c.post("/api/v1/places", json=PLACE, headers=headers)
+        assert r.status == 200 and core.saved.list(UID)
+    finally:
+        await c.close()

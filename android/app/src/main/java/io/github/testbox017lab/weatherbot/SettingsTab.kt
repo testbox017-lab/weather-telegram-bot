@@ -18,6 +18,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,6 +44,7 @@ fun SettingsTab(api: Api, conn: Connection, onLogout: () -> Unit, modifier: Modi
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         ConnectionSection(api, conn)
+        AuthSwitch()
         HorizontalDivider()
         LanguageSection()
         HorizontalDivider()
@@ -86,9 +88,20 @@ private fun ConnectionSection(api: Api, conn: Connection) {
     me?.let {
         Text(stringResource(R.string.settings_device, it.device))
         Text(stringResource(if (it.level == "full") R.string.settings_level_full else R.string.settings_level_read))
+        if (it.level != "full") Text(stringResource(R.string.settings_level_hint), style = MaterialTheme.typography.bodySmall)
         Text(stringResource(R.string.settings_bot_version, it.botVersion))
     }
     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+}
+
+@Composable
+private fun AuthSwitch() {
+    val ctx = LocalContext.current
+    var on by remember { mutableStateOf(Security.authRequired(ctx)) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.settings_auth), Modifier.weight(1f))
+        Switch(checked = on, onCheckedChange = { on = it; Security.setAuthRequired(ctx, it) })
+    }
 }
 
 /** Язык самого приложения (Android 13+: LocaleManager). Язык прогнозов — в боте, /language. */

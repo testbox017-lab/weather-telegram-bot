@@ -1,4 +1,4 @@
-"""HTTP API для Android-приложения (пока только чтение).
+"""HTTP API для Android-приложения: просмотр, а для устройств с /app full — ещё и изменения.
 
 Включается, только если в .env задан API_PORT; без него бот работает как раньше. Слушает внутри
 контейнера, наружу порт публикуется на 127.0.0.1, а в приватную сеть Tailscale его отдаёт `tailscale serve`
@@ -7,6 +7,10 @@
 
 Ответы — те же тексты, что в Telegram (HTML, на языке из /settings), и те же графики (PNG в base64),
 чтобы бот и приложение не расходились. Все пути — под /api/v1/.
+
+Изменения (POST, тело JSON) идут через те же хранилища и функции, что кнопки бота, и только для устройств
+уровня "full" (/app full), иначе 403. Каждое изменение дублируется в чат с пометкой «📱 Из приложения» —
+так видно, что и когда поменяли с телефона. Ответ: {"ok": true, "message": тот же текст без пометки}.
 """
 import asyncio
 import base64
@@ -23,12 +27,15 @@ import subs as subs_mod
 import trips as trips_mod
 from alerts import KINDS
 from i18n import _
+from places import NAME_LIMIT, coords_name
 from prefs import current_user
 from table import format_table
 from weather import Place
 
 VERSION = 1
 TOKEN_KEY = web.AppKey("tokens", object)
+BOT_KEY = web.AppKey("bot", object)
+SEARCH_LIMIT = 10
 RECORD_KEY = web.RequestKey("device", dict) if hasattr(web, "RequestKey") else "device"
 
 
@@ -169,9 +176,195 @@ async def trips(request: web.Request) -> web.Response:
     return web.json_response({"trips": rows, "today": dates.today().isoformat()})
 
 
-def build_app(tokens) -> web.Application:
+# ---------- Изменения (только устройства /app full) ----------
+
+class Fail(Exception):
+    """Отказ с кодом и машинным текстом ошибки (приложение показывает свой перевод)."""
+
+    def __init__(self, status: int, error: str):
+        super().__init__(error)
+        self.status, self.error = status, error
+
+
+def write(handler):
+    """POST-обработчик изменений: проверка уровня, разбор JSON, ответ и дубль в Telegram."""
+    async def wrapped(request: web.Request) -> web.Response:
+        if request[RECORD_KEY].get("level") != "full":
+            return _error(403, "read only")
+        try:
+            body = await request.json()
+        except Exception:
+            body = None
+        if not isinstance(body, dict):
+            return _error(400, "json object required")
+        try:
+            message, extra = await handler(_user(request), body)
+        except Fail as e:
+            return _error(e.status, e.error)
+        await _notify(request, message)
+        return web.json_response({"ok": True, "message": message, **extra})
+    return wrapped
+
+
+async def _notify(request: web.Request, message: str) -> None:
+    """Дубль изменения в личный чат пользователя: «📱 Из приложения: …»."""
+    bot = request.app.get(BOT_KEY)
+    if bot is None:
+        return
+    try:
+        await bot.send_message(_user(request), escape(_("📱 Из приложения: {what}", what=message)))
+    except Exception:
+        logging.warning("api: не удалось отправить дубль изменения в чат %s", _user(request))
+
+
+def _body_place(body: dict) -> Place:
+    try:
+        lat, lon = float(body["lat"]), float(body["lon"])
+    except (KeyError, TypeError, ValueError):
+        raise Fail(400, "lat and lon required")
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        raise Fail(400, "lat/lon out of range")
+    name = " ".join(str(body.get("name") or "").split())[:NAME_LIMIT] or coords_name(lat, lon)
+    return Place(name, lat, lon)
+
+
+def _body_id(body: dict) -> int:
+    try:
+        return int(body["id"])
+    except (KeyError, TypeError, ValueError):
+        raise Fail(400, "id required")
+
+
+async def search(request: web.Request) -> web.Response:
+    """Поиск города для «добавить место»: тот же геокодер, что у бота (Open-Meteo + Nominatim)."""
+    q = " ".join((request.query.get("q") or "").split())
+    if len(q) < 2:
+        return _error(400, "query too short")
+    found, _obvious = await core.client.find_cities(q)
+    return web.json_response({"places": [_place_json(p) for p in found[:SEARCH_LIMIT]]})
+
+
+@write
+async def place_add(uid: int, body: dict):
+    place = _body_place(body)
+    result = core.saved.add(uid, place)
+    if result == "full":
+        raise Fail(409, "limit")
+    if result == "exists":
+        return _("место «{name}» уже есть в «Моих местах»", name=place.name), {"result": result}
+    if result == "updated":
+        return _("место «{name}» обновлено в «Моих местах»", name=place.name), {"result": result}
+    return _("место «{name}» добавлено в «Мои места»", name=place.name), {"result": result}
+
+
+@write
+async def place_rename(uid: int, body: dict):
+    from handlers import places as places_handlers
+
+    place = _body_place(body)
+    new = " ".join(str(body.get("new_name") or "").split())
+    if not new or len(new) > NAME_LIMIT:
+        raise Fail(400, "bad name")
+    i = core.saved.find(uid, place.lat, place.lon)
+    if i is None:
+        raise Fail(404, "not found")
+    old = core.saved.list(uid)[i].name
+    result = core.saved.rename(uid, place.lat, place.lon, new)
+    if result == "taken":
+        raise Fail(409, "name taken")
+    places_handlers.rename_everywhere(uid, place.lat, place.lon, new)
+    return _("«{old}» переименовано в «{new}»", old=old, new=new), {}
+
+
+@write
+async def place_delete(uid: int, body: dict):
+    place = _body_place(body)
+    i = core.saved.find(uid, place.lat, place.lon)
+    removed = None if i is None else core.saved.remove(uid, i)
+    if removed is None:
+        raise Fail(404, "not found")
+    return _("место «{name}» удалено из «Моих мест»", name=removed.name), {}
+
+
+@write
+async def alert_add(uid: int, body: dict):
+    place = _body_place(body)
+    a = core.alerts.add(uid, place)
+    if a is None:
+        raise Fail(409, "limit")
+    return _("предупреждения для «{name}» включены", name=a.get("name", place.name)), {"id": a["id"]}
+
+
+@write
+async def alert_toggle(uid: int, body: dict):
+    kind = str(body.get("kind") or "")
+    if kind not in KINDS:
+        raise Fail(400, "bad kind")
+    a = core.alerts.toggle(uid, _body_id(body), kind)
+    if a is None:
+        raise Fail(404, "not found")
+    on = kind in (a.get("kinds") or [])
+    text = (_("«{kind}» для «{name}» включено", kind=_(KINDS[kind]), name=a.get("name", "")) if on
+            else _("«{kind}» для «{name}» выключено", kind=_(KINDS[kind]), name=a.get("name", "")))
+    return text, {"on": on}
+
+
+@write
+async def alert_delete(uid: int, body: dict):
+    a = core.alerts.remove(uid, _body_id(body))
+    if a is None:
+        raise Fail(404, "not found")
+    return _("предупреждения для «{name}» выключены", name=a.get("name", "")), {}
+
+
+@write
+async def sub_add(uid: int, body: dict):
+    place = _body_place(body)
+    sched = subs_mod.parse_schedule(str(body.get("schedule") or ""))
+    if not sched:
+        raise Fail(400, "bad schedule")
+    cond = None
+    if str(body.get("condition") or "").strip():
+        cond = subs_mod.parse_condition(str(body["condition"]))
+        if cond is None:
+            raise Fail(400, "bad condition")
+    try:
+        tz = await core.client.timezone(place)
+    except Exception:
+        logging.exception("api: timezone error")
+        raise Fail(502, "timezone unavailable")
+    sub = core.subs.add(uid, place, sched, tz, datetime.now(timezone.utc), short=bool(body.get("short")), cond=cond)
+    if sub is None:
+        raise Fail(409, "limit")
+    what = subs_mod.describe(sched)
+    if cond:
+        what += ", " + subs_mod.describe_cond(cond)
+    return _("рассылка включена: {name} — {what}", name=place.name, what=what), {"id": sub["id"]}
+
+
+@write
+async def sub_short(uid: int, body: dict):
+    s = core.subs.toggle_short(uid, _body_id(body))
+    if s is None:
+        raise Fail(404, "not found")
+    text = (_("рассылка «{name}»: краткая сводка", name=s.get("name", "")) if s.get("short")
+            else _("рассылка «{name}»: полная сводка", name=s.get("name", "")))
+    return text, {"short": bool(s.get("short"))}
+
+
+@write
+async def sub_delete(uid: int, body: dict):
+    s = core.subs.remove(uid, _body_id(body))
+    if s is None:
+        raise Fail(404, "not found")
+    return _("рассылка «{name}» отключена", name=s.get("name", "")), {}
+
+
+def build_app(tokens, bot=None) -> web.Application:
+    """bot — для дублей изменений в Telegram (в тестах можно не передавать)."""
     app = web.Application(middlewares=[auth_middleware], client_max_size=64 * 1024)
     app[TOKEN_KEY] = tokens
+    app[BOT_KEY] = bot
     app.router.add_get("/api/v1/health", health)
     app.router.add_get("/api/v1/me", me)
     app.router.add_get("/api/v1/places", places)
@@ -180,12 +373,22 @@ def build_app(tokens) -> web.Application:
     app.router.add_get("/api/v1/alerts", alerts)
     app.router.add_get("/api/v1/subs", subscriptions)
     app.router.add_get("/api/v1/trips", trips)
+    app.router.add_get("/api/v1/search", search)
+    app.router.add_post("/api/v1/places", place_add)
+    app.router.add_post("/api/v1/places/rename", place_rename)
+    app.router.add_post("/api/v1/places/delete", place_delete)
+    app.router.add_post("/api/v1/alerts", alert_add)
+    app.router.add_post("/api/v1/alerts/toggle", alert_toggle)
+    app.router.add_post("/api/v1/alerts/delete", alert_delete)
+    app.router.add_post("/api/v1/subs", sub_add)
+    app.router.add_post("/api/v1/subs/short", sub_short)
+    app.router.add_post("/api/v1/subs/delete", sub_delete)
     return app
 
 
-async def serve(tokens, port: int, host: str = "0.0.0.0") -> None:
+async def serve(tokens, port: int, host: str = "0.0.0.0", bot=None) -> None:
     """Запустить API и держать до отмены задачи (вызывается из bot.main)."""
-    runner = web.AppRunner(build_app(tokens), access_log=None)
+    runner = web.AppRunner(build_app(tokens, bot), access_log=None)
     await runner.setup()
     site = web.TCPSite(runner, host, port)
     await site.start()

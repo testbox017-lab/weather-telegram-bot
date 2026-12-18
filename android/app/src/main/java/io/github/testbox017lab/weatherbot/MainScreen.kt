@@ -11,9 +11,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -30,11 +35,24 @@ private enum class Tab(val title: Int, val icon: ImageVector) {
     SETTINGS(R.string.tab_settings, Icons.Filled.Settings),
 }
 
+/** Что нужно вкладкам для изменений: запуск действия (null — телефону разрешён только просмотр) и счётчик,
+ *  который растёт после каждого изменения, чтобы списки перезагрузились. */
+class Editing(val runner: ActionRunner?, val version: Int)
+
 @Composable
 fun MainScreen(conn: Connection, onLogout: () -> Unit) {
     val api = remember(conn) { Api(conn) }
     var tab by rememberSaveable { mutableTabState() }
+    val snackbar = remember { SnackbarHostState() }
+    var version by remember { mutableIntStateOf(0) }
+    var canEdit by remember { mutableStateOf(false) }
+    LaunchedEffect(conn, version) {
+        canEdit = runCatching { api.me().level == "full" }.getOrDefault(canEdit)
+    }
+    val runner = rememberActionRunner(snackbar) { version++ }
+    val editing = Editing(if (canEdit) runner else null, version)
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             NavigationBar {
                 Tab.entries.forEach { t ->
@@ -50,9 +68,9 @@ fun MainScreen(conn: Connection, onLogout: () -> Unit) {
     ) { inner ->
         val m = Modifier.padding(inner)
         when (Tab.entries[tab]) {
-            Tab.WEATHER -> WeatherTab(api, m)
-            Tab.ALERTS -> AlertsTab(api, m)
-            Tab.SUBS -> SubsTab(api, m)
+            Tab.WEATHER -> WeatherTab(api, editing, m)
+            Tab.ALERTS -> AlertsTab(api, editing, m)
+            Tab.SUBS -> SubsTab(api, editing, m)
             Tab.TRIPS -> TripsTab(api, m)
             Tab.SETTINGS -> SettingsTab(api, conn, onLogout, m)
         }

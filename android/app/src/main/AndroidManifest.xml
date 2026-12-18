@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Подтверждение изменений отпечатком / PIN (переключатель в настройках). -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- Кнопка «Проверить обновления» открывает установщик скачанного APK. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
