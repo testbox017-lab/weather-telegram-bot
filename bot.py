@@ -12,6 +12,7 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 
 import api
+import push
 import core
 import i18n
 import databackup
@@ -65,6 +66,7 @@ async def main():
                  asyncio.create_task(databackup.backup_loop(bot, core.DATA_DIR)),
                  asyncio.create_task(app.qr_cleaner(bot)),  # QR из /app add — удалить через 5 мин, и после рестарта
                  asyncio.create_task(stt.preload())]  # модель для голосовых — заранее, в фоне
+        push.setup()  # push в приложение — только если задан FCM_CREDENTIALS
         port = api.port_from_env()  # API для Android-приложения — только если задан API_PORT
         if port:
             tasks.append(asyncio.create_task(api.serve(core.app_tokens, port, bot=bot)))

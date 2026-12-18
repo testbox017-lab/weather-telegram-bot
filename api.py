@@ -23,6 +23,7 @@ from aiohttp import web
 
 import core
 import dates
+import push
 import subs as subs_mod
 import trips as trips_mod
 from alerts import KINDS
@@ -114,6 +115,7 @@ async def me(request: web.Request) -> web.Response:
     p = core.prefs.get(rec["user"])
     return web.json_response({"user": rec["user"], "device": rec["name"], "level": rec.get("level", "read"),
                               "lang": p["lang"], "model": p["model"], "api": VERSION,
+                              "push": bool(rec.get("fcm")) and push.fcm is not None,
                               "version": os.getenv("GIT_COMMIT", "unknown")})
 
 
@@ -212,7 +214,8 @@ async def _notify(request: web.Request, message: str) -> None:
     if bot is None:
         return
     try:
-        await bot.send_message(_user(request), escape(_("📱 Из приложения: {what}", what=message)))
+        await push.send(bot, _user(request), escape(_("📱 Из приложения: {what}", what=message)), "action",
+                        key="action")
     except Exception:
         logging.warning("api: не удалось отправить дубль изменения в чат %s", _user(request))
 
@@ -233,6 +236,18 @@ def _body_id(body: dict) -> int:
         return int(body["id"])
     except (KeyError, TypeError, ValueError):
         raise Fail(400, "id required")
+
+
+async def register_push(request: web.Request) -> web.Response:
+    """Приложение присылает свой FCM-токен (или null — не присылать push). Можно и телефонам «только просмотр»."""
+    try:
+        body = await request.json()
+    except Exception:
+        body = None
+    if not isinstance(body, dict) or not (body.get("token") is None or isinstance(body.get("token"), str)):
+        return _error(400, "token required")
+    request.app[TOKEN_KEY].set_push(_bearer(request), body.get("token"))
+    return web.json_response({"ok": True, "enabled": push.fcm is not None})
 
 
 async def search(request: web.Request) -> web.Response:
@@ -374,6 +389,7 @@ def build_app(tokens, bot=None) -> web.Application:
     app.router.add_get("/api/v1/subs", subscriptions)
     app.router.add_get("/api/v1/trips", trips)
     app.router.add_get("/api/v1/search", search)
+    app.router.add_post("/api/v1/push", register_push)
     app.router.add_post("/api/v1/places", place_add)
     app.router.add_post("/api/v1/places/rename", place_rename)
     app.router.add_post("/api/v1/places/delete", place_delete)

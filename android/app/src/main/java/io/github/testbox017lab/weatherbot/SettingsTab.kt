@@ -45,6 +45,7 @@ fun SettingsTab(api: Api, conn: Connection, onLogout: () -> Unit, modifier: Modi
     ) {
         ConnectionSection(api, conn)
         AuthSwitch()
+        OnlyAlertsSwitch()
         HorizontalDivider()
         LanguageSection()
         HorizontalDivider()
@@ -90,8 +91,19 @@ private fun ConnectionSection(api: Api, conn: Connection) {
         Text(stringResource(if (it.level == "full") R.string.settings_level_full else R.string.settings_level_read))
         if (it.level != "full") Text(stringResource(R.string.settings_level_hint), style = MaterialTheme.typography.bodySmall)
         Text(stringResource(R.string.settings_bot_version, it.botVersion))
+        Text(stringResource(if (it.push) R.string.settings_push_on else R.string.settings_push_off))
     }
     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+}
+
+@Composable
+private fun OnlyAlertsSwitch() {
+    val ctx = LocalContext.current
+    var on by remember { mutableStateOf(Push.onlyAlerts(ctx)) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.settings_only_alerts), Modifier.weight(1f))
+        Switch(checked = on, onCheckedChange = { on = it; Push.setOnlyAlerts(ctx, it) })
+    }
 }
 
 @Composable

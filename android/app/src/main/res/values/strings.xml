@@ -100,4 +100,16 @@
     <string name="q_delete_sub">Отключить рассылку «%1$s»?</string>
     <string name="settings_auth">Подтверждать изменения отпечатком или PIN</string>
     <string name="settings_level_hint">Чтобы менять места, предупреждения и рассылки отсюда, отправьте боту /app full и номер телефона из /app list.</string>
+    <string name="close">Закрыть</string>
+    <string name="channel_alert">Предупреждения</string>
+    <string name="channel_sub">Рассылки</string>
+    <string name="channel_trip">Поездки</string>
+    <string name="channel_report">Отчёты</string>
+    <string name="channel_backup">Бэкап</string>
+    <string name="channel_action">Изменения из приложения</string>
+    <string name="channel_test">Проверка</string>
+    <string name="channel_quiet">Ночью (без звука)</string>
+    <string name="settings_push_on">Push-уведомления: включены</string>
+    <string name="settings_push_off">Push-уведомления: пока нет (нужны ключ Firebase на сервере и разрешение уведомлений)</string>
+    <string name="settings_only_alerts">Уведомлять только о предупреждениях</string>
 </resources>

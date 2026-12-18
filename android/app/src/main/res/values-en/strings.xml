@@ -100,4 +100,16 @@
     <string name="q_delete_sub">Turn off the “%1$s” schedule?</string>
     <string name="settings_auth">Confirm changes with fingerprint or PIN</string>
     <string name="settings_level_hint">To change places, alerts and schedules from here, send the bot /app full with the phone\'s number from /app list.</string>
+    <string name="close">Close</string>
+    <string name="channel_alert">Alerts</string>
+    <string name="channel_sub">Schedules</string>
+    <string name="channel_trip">Trips</string>
+    <string name="channel_report">Reports</string>
+    <string name="channel_backup">Backup</string>
+    <string name="channel_action">Changes from the app</string>
+    <string name="channel_test">Test</string>
+    <string name="channel_quiet">At night (silent)</string>
+    <string name="settings_push_on">Push notifications: on</string>
+    <string name="settings_push_off">Push notifications: not yet (needs the Firebase key on the server and notification permission)</string>
+    <string name="settings_only_alerts">Notify about alerts only</string>
 </resources>

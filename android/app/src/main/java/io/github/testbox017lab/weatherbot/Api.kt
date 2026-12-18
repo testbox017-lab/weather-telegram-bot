@@ -18,7 +18,7 @@ data class Places(val saved: List<Place>, val recent: List<Place>, val last: Pla
 
 data class Weather(val text: String, val charts: List<ByteArray>, val updated: String)
 
-data class Me(val device: String, val level: String, val lang: String, val botVersion: String)
+data class Me(val device: String, val level: String, val lang: String, val botVersion: String, val push: Boolean)
 
 data class AlertKind(val code: String, val label: String, val on: Boolean)
 
@@ -80,7 +80,8 @@ class Api(private val conn: Connection) {
 
     suspend fun me(): Me {
         val o = get("me")
-        return Me(o.optString("device"), o.optString("level", "read"), o.optString("lang"), o.optString("version"))
+        return Me(o.optString("device"), o.optString("level", "read"), o.optString("lang"), o.optString("version"),
+            o.optBoolean("push"))
     }
 
     suspend fun places(): Places {
@@ -120,6 +121,11 @@ class Api(private val conn: Connection) {
             val end = it.optString("end")
             Trip(it.optString("title"), start, end, today.isNotEmpty() && start <= today && today <= end)
         }
+    }
+
+    /** FCM-токен телефона для push (null — больше не присылать). Можно и телефону «только просмотр». */
+    suspend fun registerPush(token: String?) {
+        request("push", JSONObject().put("token", token ?: JSONObject.NULL))
     }
 
     suspend fun search(query: String): List<Place> =

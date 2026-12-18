@@ -97,6 +97,9 @@ async def send_backup(bot, chat_id: int, data_dir: Path, now: datetime) -> bool:
                 "В папке json/ — те же данные текстом.", d=now)
     await bot.send_document(chat_id, BufferedInputFile(blob, f"weather-bot-data-{now:%Y-%m-%d}.zip"),
                             caption=caption, disable_notification=True)
+    import push  # не на уровне модуля: push импортирует core
+
+    push.feed(chat_id, "backup", caption, key="backup")
     return True
 
 
