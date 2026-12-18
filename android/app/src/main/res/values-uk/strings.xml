@@ -111,7 +111,6 @@
     <string name="channel_quiet">Уночі (без звуку)</string>
     <string name="settings_push_on">Push-сповіщення: увімкнено</string>
     <string name="settings_push_off">Push-сповіщення: поки ні (потрібні ключ Firebase на сервері й дозвіл сповіщень)</string>
-    <string name="settings_only_alerts">Сповіщати лише про попередження</string>
     <string name="tab_feed">Повідомлення</string>
     <string name="filter_all">Усі</string>
     <string name="filter_alerts">Попередження</string>
@@ -135,4 +134,9 @@
     <string name="widget_updated">оновлено %1$s</string>
     <string name="action_weather">Погода</string>
     <string name="action_snooze">Відкласти на годину</string>
+    <string name="settings_notifications">Сповіщення</string>
+    <string name="settings_push_enabled">Push-сповіщення</string>
+    <string name="settings_push_disabled_hint">Вимкнено: бот не надсилає сповіщення на цей телефон. У Telegram усе приходить як раніше, стрічка «Повідомлення» теж поповнюється.</string>
+    <string name="settings_android_notifications">Звук і вигляд сповіщень (налаштування Android)</string>
+    <string name="widget_refresh">Оновити</string>
 </resources>

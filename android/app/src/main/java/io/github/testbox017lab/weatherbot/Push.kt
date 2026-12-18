@@ -19,6 +19,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
+/** Показывать ли push: общий выключатель и вид (пробный /app test приходит при любом выборе видов). */
+fun shouldShow(enabled: Boolean, kindOn: Boolean, kind: String) = enabled && (kindOn || kind == "test")
+
 /** Сообщение бота, открытое из уведомления; [place] — открыть погоду там вместо текста. */
 data class PushMessage(val title: String, val body: String, val place: Place? = null)
 
@@ -46,7 +49,7 @@ object Push {
     const val EXTRA_LON = "push_lon"
     const val EXTRA_NAME = "push_name"
 
-    private fun channelName(kind: String) = when (kind) {
+    fun channelName(kind: String) = when (kind) {
         "alert" -> R.string.channel_alert
         "sub" -> R.string.channel_sub
         "trip" -> R.string.channel_trip
@@ -67,15 +70,30 @@ object Push {
         nm.createNotificationChannels(channels)
     }
 
-    fun onlyAlerts(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("only_alerts", false)
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun setOnlyAlerts(ctx: Context, on: Boolean) =
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean("only_alerts", on) }
+    /** Общий выключатель: выключено — бот вообще не шлёт push на этот телефон (токен у бота убирается). */
+    fun enabled(ctx: Context) = prefs(ctx).getBoolean("enabled", true)
+
+    /** Вид включён? Раньше был переключатель «только предупреждения» — он задаёт начальные значения. */
+    fun kindEnabled(ctx: Context, kind: String): Boolean {
+        val p = prefs(ctx)
+        val legacy = p.getBoolean("only_alerts", false) && kind != "alert" && kind != "test"
+        return p.getBoolean("kind_$kind", !legacy)
+    }
+
+    fun setKindEnabled(ctx: Context, kind: String, on: Boolean) = prefs(ctx).edit { putBoolean("kind_$kind", on) }
+
+    /** Включить или выключить все push: сообщаем боту токен или null (тогда он не шлёт и не тратит батарею). */
+    suspend fun setEnabled(ctx: Context, on: Boolean) {
+        prefs(ctx).edit { putBoolean("enabled", on) }
+        if (on) register(ctx) else unregister(ctx)
+    }
 
     fun show(ctx: Context, data: Map<String, String>) {
         // вид, которого приложение не знает (или без пометки), считаем предупреждением
         val kind = data["kind"]?.takeIf { it in KINDS } ?: "alert"
-        if (onlyAlerts(ctx) && kind != "alert" && kind != "test") return
+        if (!shouldShow(enabled(ctx), kindEnabled(ctx, kind), kind)) return
         if (Store.load(ctx) == null) return  // телефон отключён — старые push не показываем
         if (ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         createChannels(ctx)
@@ -120,9 +138,11 @@ object Push {
 
     private fun firebaseReady(ctx: Context) = FirebaseApp.getApps(ctx).isNotEmpty()
 
-    /** Сообщить боту FCM-токен этого телефона (при запуске и при смене токена). Без Firebase — ничего. */
+    /** Сообщить боту FCM-токен этого телефона (при запуске и при смене токена). Без Firebase — ничего.
+     *  Push выключены — наоборот, просим бота не слать. */
     suspend fun register(ctx: Context) {
         val conn = Store.load(ctx) ?: return
+        if (!enabled(ctx)) return unregister(ctx)
         if (!firebaseReady(ctx)) return
         val token = suspendCancellableCoroutine<String?> { cont ->
             FirebaseMessaging.getInstance().token
@@ -130,6 +150,12 @@ object Push {
                 .addOnFailureListener { if (cont.isActive) cont.resume(null) }
         } ?: return
         runCatching { Api(conn).registerPush(token) }
+    }
+
+    /** Попросить бота больше не слать push на этот телефон (если бот доступен). */
+    suspend fun unregister(ctx: Context) {
+        val conn = Store.load(ctx) ?: return
+        runCatching { Api(conn).registerPush(null) }
     }
 
     /** При отключении телефона: удалить FCM-токен — даже если бот сейчас недоступен, следующий push на этот

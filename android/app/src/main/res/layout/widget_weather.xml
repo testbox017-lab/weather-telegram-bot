@@ -56,4 +56,15 @@
         android:layout_marginStart="8dp"
         android:textColor="@color/widget_text"
         android:textSize="30sp" />
+
+    <!-- Обновить сейчас (иначе система обновляет раз в 30 минут). -->
+    <TextView
+        android:id="@+id/widget_refresh"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_marginStart="4dp"
+        android:contentDescription="@string/widget_refresh"
+        android:gravity="center"
+        android:text="@string/widget_refresh_icon"
+        android:textSize="18sp" />
 </LinearLayout>
