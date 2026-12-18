@@ -126,4 +126,13 @@
     <string name="exit_hint">“Close” closes the app; notifications keep coming. “Disconnect” makes the bot forget this phone (like /app revoke); reconnect with a new QR code from /app add.</string>
     <string name="logout_done">Phone disconnected</string>
     <string name="logout_offline">Can\'t reach the bot: the phone is disconnected only here. Remove it in the bot: /app revoke</string>
+    <string name="widget_description">Weather now and today for the first of “My places”</string>
+    <string name="widget_connect">Open the app and connect the phone</string>
+    <string name="widget_no_place">Add a place in the bot or the app</string>
+    <string name="widget_offline">Can\'t reach the bot</string>
+    <string name="widget_today">today %1$d…%2$d°</string>
+    <string name="widget_rain">☔ %1$d%%</string>
+    <string name="widget_updated">updated %1$s</string>
+    <string name="action_weather">Weather</string>
+    <string name="action_snooze">Snooze 1 hour</string>
 </resources>

@@ -71,4 +71,14 @@ class LogicTest {
         assertTrue(feedTime(sent, java.time.LocalDate.of(2026, 12, 19), zone).length >
             feedTime(sent, java.time.LocalDate.of(2026, 12, 18), zone).length)
     }
+
+    @Test
+    fun widgetParsedWithMissingNumbers() {
+        val w = parseWidget(org.json.JSONObject("""{"place":{"name":"Бахмач","lat":51.18,"lon":32.83},"emoji":"🌨",
+            "text":"Снег","temp":-4,"min":-7,"max":null,"rain":60,"updated":"2026-12-18T16:00:00+00:00"}"""))
+        assertEquals(Place("Бахмач", 51.18, 32.83), w.place)
+        assertEquals(-4, w.temp)
+        assertNull(w.max)
+        assertEquals(60, w.rain)
+    }
 }
