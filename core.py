@@ -19,6 +19,7 @@ from aiogram.types import (BotCommand, BufferedInputFile, InlineKeyboardButton, 
 import ensemble
 import i18n
 from alerts import ALERT_LIMIT, Alerts
+from apptokens import AppTokens
 from astro import astro_text
 from charts import daily_chart, hourly_chart, wind_humidity_chart
 from dates import build_cal_cb
@@ -57,6 +58,7 @@ normals = Normals(DATA_DIR / "normals.json")
 prefs = Prefs(DATA_DIR / "prefs.json")
 forecast_log = ForecastLog(DATA_DIR / "forecast_log.json")
 trips = Trips(DATA_DIR / "trips.json")
+app_tokens = AppTokens(DATA_DIR / "app_tokens.json")  # устройства Android-приложения (api.py, /app)
 usage = Usage(DATA_DIR)  # статистика для /stats; все данные — в DATA_DIR/bot.db (db.py)
 i18n.lang_hook = lambda: prefs.current()["lang"]  # язык ответов — из настроек текущего пользователя
 PlaceAction = Callable[[Message, Place], Awaitable[None]]

@@ -26,12 +26,13 @@ Telegram-бот @MyWeatherOpenMeteobot на Python 3 + aiogram 3. Погода �
 
 ## Структура
 - `bot.py` — только запуск: диспетчер, роутеры, фоновые задачи (рассылки, предупреждения, напоминания
-  о поездках, heartbeat).
+  о поездках, heartbeat, API для приложения — если задан `API_PORT`).
 - `core.py` — общее: хранилища, `core.client` (WeatherClient), кнопки меню, `with_place`, `build_weather`,
   FSM `Input.place/date/sub_time/rename/trip`, `ResetInputMiddleware`, `CurrentUserMiddleware` (contextvar текущего
   пользователя для prefs), `send_prompt`/`drop_prompt`.
 - `handlers/` — роутеры aiogram: `places`, `dates`, `subs`, `settings` (настройки, предупреждения, /ping),
-  `extras` (радар, модели, итоги недели, дача, логгер прогнозов), `trips` (поездки,
+  `extras` (радар, модели, итоги недели, дача, логгер прогнозов), `app` (`/app add|list|revoke` — устройства
+  Android-приложения, только владельцу), `trips` (поездки,
   `trip_reminder`), `weather` (погода, воздух, выходные, /start, /help, вопросы и голосовые).
   **`weather` подключается последним** — его обработчик ловит любой текст
   (сначала как вопрос `ask.parse`, иначе как город).
@@ -42,7 +43,9 @@ Telegram-бот @MyWeatherOpenMeteobot на Python 3 + aiogram 3. Погода �
   хранилище, прогноз по дням), `review.py` (ForecastLog), `owm.py`, `ensemble.py` («Среднее»),
   `prefs.py`, `dates.py`, `databackup.py` (бэкап в Telegram), `geomag.py` (Kp NOAA, магнитные бури),
   `fsmstore.py` (FSM в базе), `db.py` (SQLite `bot.db`, переезд из JSON), `stats.py` (/stats), `health.py` + `healthcheck.py` (Docker HEALTHCHECK по `heartbeat.json`),
-  `ask.py` (разбор коротких вопросов правилами ru/uk/en и ответ одной фразой), `stt.py` (голосовые: faster-whisper).
+  `ask.py` (разбор коротких вопросов правилами ru/uk/en и ответ одной фразой), `stt.py` (голосовые: faster-whisper),
+  `api.py` (HTTP API для Android-приложения, aiohttp, `/api/v1/…`, токен `Authorization: Bearer`),
+  `apptokens.py` (токены устройств: в базе только SHA-256, хранилище `app_tokens`).
 - `i18n.py` + `translations.py` — переводы (см. правило ниже).
 - `tools/` — живые проверки: `check_sources.py` (все модели), `check_languages.py`, `check_ask.py` (вопросы и голос),
   `i18n_keys.py --missing en`.
@@ -52,7 +55,7 @@ Telegram-бот @MyWeatherOpenMeteobot на Python 3 + aiogram 3. Погода �
 
 Данные пользователей — SQLite `bot.db` в `DATA_DIR` (на сервере `/opt/weather-bot/data`, в git не попадает).
 Таблица `kv(store, key, value JSON)`: одно хранилище = `store` с именем прежнего файла (`saved_places`,
-`last_places`, `subscriptions`, `alerts`, `prefs`, `normals`, `forecast_log`, `trips`, `fsm`), строка = ключ верхнего
+`last_places`, `subscriptions`, `alerts`, `prefs`, `normals`, `forecast_log`, `trips`, `fsm`, `app_tokens`), строка = ключ верхнего
 уровня (обычно id пользователя). Классы хранилищ держат словарь в памяти, как раньше, и сохраняют через `db.KV`
 (пишутся только изменённые ключи, в транзакции). Таблица `usage(day, user, kind, n)` — статистика `/stats`,
 `meta` — отметки о переезде. Старые `*.json` при первом чтении переносятся в базу и переименовываются в

@@ -11,6 +11,7 @@ import aiohttp
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 
+import api
 import core
 import i18n
 import databackup
@@ -19,12 +20,12 @@ import health
 import stats
 import stt
 from core import CurrentUserMiddleware, ResetInputMiddleware
-from handlers import dates, extras, places, settings, subs, trips, weather
+from handlers import app, dates, extras, places, settings, subs, trips, weather
 from handlers.settings import alert_checker
 from handlers.subs import scheduler
 from weather import WeatherClient
 
-ROUTERS = (places.router, dates.router, subs.router, settings.router, extras.router, trips.router,
+ROUTERS = (app.router, places.router, dates.router, subs.router, settings.router, extras.router, trips.router,
            weather.router)  # weather последним: его обработчик текста ловит всё остальное
 
 
@@ -63,6 +64,9 @@ async def main():
                  asyncio.create_task(health.heartbeat_loop(bot, core.DATA_DIR / health.HEARTBEAT_FILE)),
                  asyncio.create_task(databackup.backup_loop(bot, core.DATA_DIR)),
                  asyncio.create_task(stt.preload())]  # модель для голосовых — заранее, в фоне
+        port = api.port_from_env()  # API для Android-приложения — только если задан API_PORT
+        if port:
+            tasks.append(asyncio.create_task(api.serve(core.app_tokens, port)))
         try:
             await dp.start_polling(bot)
         finally:

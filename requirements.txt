@@ -4,3 +4,4 @@ matplotlib>=3.9
 astral>=3.2
 tzdata
 pillow>=13.0.0
+qrcode>=8.0
