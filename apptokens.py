@@ -9,6 +9,7 @@ import hmac
 import logging
 import re
 import secrets
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -18,6 +19,7 @@ LEVELS = ("read", "full")
 NAME_LIMIT = 32
 DEVICE_LIMIT = 10
 PUSH_TOKEN_LIMIT = 4096
+FEED_LIMIT = 300  # сообщений в ленте приложения на чат
 QR_KEY = re.compile(r"-?\d+:\d+")
 
 
@@ -189,4 +191,51 @@ class QrQueue:
 
     def done(self, chat_id: int, message_id: int) -> None:
         if self._data.pop(f"{chat_id}:{message_id}", None) is not None:
+            self._save()
+
+
+class AppFeed:
+    """Лента сообщений бота для приложения: id пользователя → последние FEED_LIMIT записей
+    {id, kind, key, text, sent, place?}; хранилище «app_feed» в bot.db.
+
+    Пишется только для чатов, где подключено приложение (/app add), — иначе лента копилась бы зря.
+    Текст — уже без HTML (push.plain), как в уведомлении; заголовок приложение получает по виду (kind)."""
+
+    def __init__(self, path: Path):
+        self.path = Path(path)
+        self._kv = db.KV(self.path)
+        self._data: dict[str, list[dict]] = {}
+        try:
+            self._data = {k: v for k, v in self._kv.load().items() if isinstance(v, list)}
+        except Exception:
+            logging.exception("не удалось прочитать %s", self.path)
+
+    def _save(self) -> None:
+        try:
+            self._kv.save(self._data)
+        except Exception:
+            logging.exception("не удалось сохранить %s", self.path)
+
+    def add(self, user_id: int, kind: str, key: str, text: str, place: dict | None = None,
+            now: float | None = None) -> int:
+        """Добавить сообщение; возвращает его номер (растёт в пределах чата)."""
+        rows = self._data.setdefault(str(user_id), [])
+        new_id = (rows[-1]["id"] + 1) if rows else 1
+        row = {"id": new_id, "kind": kind, "key": key, "text": text, "sent": int(now if now is not None else time.time())}
+        if place:
+            row["place"] = place
+        rows.append(row)
+        del rows[:-FEED_LIMIT]
+        self._save()
+        return new_id
+
+    def list(self, user_id: int, before: int | None = None, limit: int = FEED_LIMIT) -> list[dict]:
+        """Сначала новые; before — только с номером меньше (подгрузка старых)."""
+        rows = self._data.get(str(user_id), [])
+        if before is not None:
+            rows = [r for r in rows if r["id"] < before]
+        return list(reversed(rows[-limit:])) if limit > 0 else []
+
+    def clear(self, user_id: int) -> None:
+        if self._data.pop(str(user_id), None) is not None:
             self._save()

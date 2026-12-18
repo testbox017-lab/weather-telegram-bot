@@ -19,13 +19,22 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
-/** Сообщение бота, открытое из уведомления. */
-data class PushMessage(val title: String, val body: String)
+/** Сообщение бота, открытое из уведомления; [place] — открыть погоду там вместо текста. */
+data class PushMessage(val title: String, val body: String, val place: Place? = null)
+
+/** Место из push (lat, lon, name от push.py) или null, если его нет или оно испорчено. */
+fun pushPlace(data: Map<String, String?>): Place? {
+    val lat = data["lat"]?.toDoubleOrNull() ?: return null
+    val lon = data["lon"]?.toDoubleOrNull() ?: return null
+    if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return null
+    return Place(data["name"].orEmpty(), lat, lon)
+}
 
 /**
- * Push от бота (push.py): только data {kind, title, body, key, silent}. Уведомление строим сами:
- * канал по виду (каждый можно настроить в Android), ночью — канал без звука, tag = key
- * (новое предупреждение для того же места заменяет старое). Нажатие открывает текст сообщения.
+ * Push от бота (push.py): только data {kind, title, body, key, silent, id, lat?, lon?, name?}. Уведомление строим
+ * сами: канал по виду (каждый можно настроить в Android), ночью — канал без звука, tag = key
+ * (новое предупреждение для того же места заменяет старое). Нажатие открывает свой экран: есть место —
+ * погоду там (предупреждение, рассылка, итоги недели), нет — текст сообщения во вкладке «Сообщения».
  */
 object Push {
     val KINDS = listOf("alert", "sub", "trip", "report", "backup", "action", "test")
@@ -33,6 +42,9 @@ object Push {
     private const val PREFS = "push"
     const val EXTRA_TITLE = "push_title"
     const val EXTRA_BODY = "push_body"
+    const val EXTRA_LAT = "push_lat"
+    const val EXTRA_LON = "push_lon"
+    const val EXTRA_NAME = "push_name"
 
     private fun channelName(kind: String) = when (kind) {
         "alert" -> R.string.channel_alert
@@ -74,6 +86,9 @@ object Push {
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(EXTRA_TITLE, title)
             .putExtra(EXTRA_BODY, body)
+        pushPlace(data)?.let { p ->
+            open.putExtra(EXTRA_LAT, p.lat).putExtra(EXTRA_LON, p.lon).putExtra(EXTRA_NAME, p.name)
+        }
         val pending = PendingIntent.getActivity(
             ctx, key.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )

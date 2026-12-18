@@ -35,4 +35,40 @@ class LogicTest {
         val html = "<b>Киев &amp; область</b>\n<pre>  утро  -2°\n&lt;5 м/с</pre>"
         assertEquals("Киев & область\n  утро  -2°\n<5 м/с", preText(html))
     }
+
+    @Test
+    fun feedParsedWithPlaceAndUnknownKind() {
+        val feed = parseFeed(org.json.JSONObject("""{"items":[
+            {"id":7,"kind":"alert","title":"⚠️","text":"Заморозок","sent":1766070000,"place":{"name":"Дача","lat":51.18,"lon":32.83}},
+            {"id":6,"kind":"newkind","title":"?","text":"x","sent":1766060000}],"more":true}"""))
+        assertTrue(feed.more)
+        assertEquals(Place("Дача", 51.18, 32.83), feed.items[0].place)
+        assertEquals("alert", feed.items[1].kind)
+        assertNull(feed.items[1].place)
+    }
+
+    @Test
+    fun placeFromPush() {
+        assertEquals(Place("Бахмач", 51.18, 32.83), pushPlace(mapOf("lat" to "51.18", "lon" to "32.83", "name" to "Бахмач")))
+        assertNull(pushPlace(mapOf("kind" to "backup")))
+        assertNull(pushPlace(mapOf("lat" to "95", "lon" to "0")))
+    }
+
+    @Test
+    fun feedFilterByKind() {
+        assertTrue(FeedFilter.ALERTS.accepts("alert"))
+        assertFalse(FeedFilter.ALERTS.accepts("sub"))
+        assertTrue(FeedFilter.OTHER.accepts("backup"))
+        assertFalse(FeedFilter.OTHER.accepts("sub"))
+        assertTrue(FeedFilter.ALL.accepts("trip"))
+    }
+
+    @Test
+    fun feedTimeTodayIsShort() {
+        val zone = java.time.ZoneId.of("Europe/Kyiv")
+        val sent = java.time.ZonedDateTime.of(2026, 12, 18, 9, 5, 0, 0, zone).toEpochSecond()
+        assertFalse(feedTime(sent, java.time.LocalDate.of(2026, 12, 18), zone).contains("2026"))
+        assertTrue(feedTime(sent, java.time.LocalDate.of(2026, 12, 19), zone).length >
+            feedTime(sent, java.time.LocalDate.of(2026, 12, 18), zone).length)
+    }
 }

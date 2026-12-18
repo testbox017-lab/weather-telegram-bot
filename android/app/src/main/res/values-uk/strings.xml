@@ -112,4 +112,13 @@
     <string name="settings_push_on">Push-сповіщення: увімкнено</string>
     <string name="settings_push_off">Push-сповіщення: поки ні (потрібні ключ Firebase на сервері й дозвіл сповіщень)</string>
     <string name="settings_only_alerts">Сповіщати лише про попередження</string>
+    <string name="tab_feed">Повідомлення</string>
+    <string name="filter_all">Усі</string>
+    <string name="filter_alerts">Попередження</string>
+    <string name="filter_subs">Розсилки</string>
+    <string name="filter_other">Інше</string>
+    <string name="feed_empty">Тут будуть повідомлення, які бот надсилає сам: попередження, розсилки, поїздки, звіти.</string>
+    <string name="feed_empty_filter">Таких повідомлень поки немає.</string>
+    <string name="feed_more">Показати ще</string>
+    <string name="feed_tap_weather">Натисніть — відкриється погода</string>
 </resources>

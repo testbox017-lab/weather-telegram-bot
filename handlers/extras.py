@@ -208,7 +208,8 @@ async def send_reviews(bot: Bot, now: datetime) -> int:
             for place in places:
                 try:
                     text = await review_text(place)
-                    await push.send(bot, uid, text, "report", key="review", reply_markup=back_markup(place))
+                    await push.send(bot, uid, text, "report", key=f"review:{place.lat:.3f},{place.lon:.3f}",
+                                    place=place, reply_markup=back_markup(place))
                     n += 1
                 except TelegramForbiddenError:
                     break

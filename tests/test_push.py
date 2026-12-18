@@ -18,8 +18,9 @@ import api  # noqa: E402
 import core  # noqa: E402
 import dates  # noqa: E402
 import push  # noqa: E402
-from apptokens import AppTokens  # noqa: E402
+from apptokens import FEED_LIMIT, AppFeed, AppTokens  # noqa: E402
 from handlers import app as app_router  # noqa: E402
+from weather import Place  # noqa: E402
 
 UID = 777
 
@@ -28,6 +29,7 @@ UID = 777
 def tokens(tmp_path, monkeypatch):
     t = AppTokens(tmp_path / "app_tokens.json")
     monkeypatch.setattr(core, "app_tokens", t)
+    monkeypatch.setattr(core, "app_feed", AppFeed(tmp_path / "app_feed.json"))
     return t
 
 
@@ -206,3 +208,73 @@ async def test_app_test_and_list(tokens, monkeypatch):
     assert f.sent[0][1]["silent"] == "0"
     await app_router.app_cmd(m, cmd("list"))
     assert "👁 🔔 Pixel" in m.texts[-1] and "/app test" in m.texts[-1]
+
+
+def test_feed_store_keeps_last_messages(tmp_path):
+    f = AppFeed(tmp_path / "app_feed.json")
+    assert f.list(UID) == []
+    for i in range(FEED_LIMIT + 5):
+        f.add(UID, "sub", "sub:1", f"m{i}", now=1000 + i)
+    f.add(1, "alert", "alert:1", "чужой")
+    rows = f.list(UID)
+    assert len(rows) == FEED_LIMIT and rows[0]["text"] == f"m{FEED_LIMIT + 4}"  # сначала новые
+    assert rows[0]["id"] == FEED_LIMIT + 5 and rows[-1]["id"] == 6  # номера не сбрасываются
+    assert [r["id"] for r in f.list(UID, before=10, limit=3)] == [9, 8, 7]
+    assert AppFeed(f.path).list(UID, limit=1)[0]["sent"] == 1000 + FEED_LIMIT + 4  # в базе
+    f.clear(UID)
+    assert f.list(UID) == [] and f.list(1)[0]["text"] == "чужой"
+
+
+@pytest.mark.asyncio
+async def test_feed_only_for_chats_with_app(tokens, fcm):
+    push.feed(UID, "alert", "<b>x</b>")
+    assert core.app_feed.list(UID) == [] and not fcm.sent  # телефона нет — ничего не копим
+    tokens.issue(UID, "Pixel")  # телефон без push (нет Firebase на телефоне) — лента всё равно пишется
+    push.feed(UID, "weird", "<b>x</b>")
+    row = core.app_feed.list(UID)[0]
+    assert row["kind"] == "alert" and row["text"] == "x" and "place" not in row  # неизвестный вид — тревога
+    assert not push._tasks
+
+
+@pytest.mark.asyncio
+async def test_push_carries_feed_id_and_place(tokens, fcm):
+    tokens.set_push(tokens.issue(UID, "Pixel"), "good")
+    bot = SendBot()
+    await push.send(bot, UID, "⚠️ <b>Дача</b>\nЗаморозок", "alert", key="alert:3",
+                    place=Place("Дача & сад", 51.181234, 32.8299))
+    await asyncio.gather(*push._tasks)
+    row = core.app_feed.list(UID)[0]
+    assert row["place"] == {"name": "Дача & сад", "lat": 51.1812, "lon": 32.8299} and row["key"] == "alert:3"
+    d = fcm.sent[0][1]
+    assert d["id"] == str(row["id"]) and d["lat"] == "51.1812" and d["lon"] == "32.8299" and d["name"] == "Дача & сад"
+    assert all(isinstance(v, str) for v in d.values())
+    assert "place" not in bot.sent[0][2]  # в Telegram место не передаётся
+
+
+@pytest.mark.asyncio
+async def test_api_feed_newest_first_with_paging(client, tokens):
+    for i in range(5):
+        core.app_feed.add(UID, ["alert", "sub", "backup", "report", "trip"][i], "k", f"t{i}")
+    core.app_feed.add(1, "alert", "k", "чужой")
+    r = await client.get("/api/v1/feed?limit=2", headers=client.headers)
+    body = await r.json()
+    assert r.status == 200 and body["more"] is True
+    assert [(x["id"], x["title"]) for x in body["items"]] == [(5, "🧳 Поездка"), (4, "📊 Отчёт")]
+    body = await (await client.get("/api/v1/feed?before=3", headers=client.headers)).json()
+    assert [x["text"] for x in body["items"]] == ["t1", "t0"] and body["more"] is False
+    body = await (await client.get("/api/v1/feed", headers=client.headers)).json()
+    assert len(body["items"]) == 5 and "чужой" not in [x["text"] for x in body["items"]]
+    assert (await client.get("/api/v1/feed?before=x", headers=client.headers)).status == 400
+    assert (await client.get("/api/v1/feed")).status == 401
+
+
+@pytest.mark.asyncio
+async def test_revoking_last_phone_clears_feed(tokens):
+    tokens.issue(UID, "Pixel")
+    tokens.issue(UID, "Tablet")
+    core.app_feed.add(UID, "alert", "k", "x")
+    m = FakeMessage(UID)
+    await app_router.app_cmd(m, cmd("revoke Pixel"))
+    assert core.app_feed.list(UID)  # второй телефон ещё подключён
+    await app_router.app_cmd(m, cmd("revoke Tablet"))
+    assert core.app_feed.list(UID) == []

@@ -298,13 +298,13 @@ async def scheduler(bot: Bot, every: float = 30):
             if "kp" in fields:
                 await core.add_geomag(data)
             await push.send(bot, uid, "🔔 " + format_short(escape(place.name), data, fields), "sub",
-                            key=f"sub:{sub['id']}", reply_markup=more)
+                            key=f"sub:{sub['id']}", place=place, reply_markup=more)
             return
         header = _("🔔 <b>Рассылка:</b> {what}", what=sub_text(sub)) + "\n"
         await send_weather(ChatTarget(bot, uid), place, 1, header=header, data=data)
         try:  # в push — краткая сводка: полная с графиками остаётся в Telegram
             push.feed(uid, "sub", header + format_short(escape(place.name), data, core.prefs.get(uid)["short"]),
-                      key=f"sub:{sub['id']}")
+                      key=f"sub:{sub['id']}", place=place)
         except Exception:  # рассылка уже ушла — сбой push не должен вызвать повтор
             logging.exception("push: не удалось собрать краткую сводку")
 

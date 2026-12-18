@@ -28,6 +28,23 @@ data class Sub(val id: Int, val name: String, val schedule: String, val short: B
 
 data class Trip(val title: String, val start: String, val end: String, val now: Boolean)
 
+/** Сообщение из ленты: то, что бот присылал сам. [place] — место, погоду которого открыть по нажатию. */
+data class FeedItem(val id: Int, val kind: String, val title: String, val text: String, val sent: Long, val place: Place?)
+
+data class Feed(val items: List<FeedItem>, val more: Boolean)
+
+/** Ответ GET /api/v1/feed. Вид, которого приложение не знает, считаем предупреждением (как в push). */
+fun parseFeed(o: JSONObject): Feed = Feed(
+    o.optJSONArray("items").objects().map {
+        FeedItem(
+            it.optInt("id"), it.optString("kind").takeIf { k -> k in Push.KINDS } ?: "alert",
+            it.optString("title"), it.optString("text"), it.optLong("sent"),
+            it.optJSONObject("place")?.place(),
+        )
+    },
+    o.optBoolean("more"),
+)
+
 /** Данные из QR-кода команды /app add: {"v":1,"url":"http://…:8085","token":"…"}. */
 data class Connection(val url: String, val token: String) {
     companion object {
@@ -122,6 +139,9 @@ class Api(private val conn: Connection) {
             Trip(it.optString("title"), start, end, today.isNotEmpty() && start <= today && today <= end)
         }
     }
+
+    /** Лента сообщений бота, сначала новые; [before] — более старые, чем это сообщение. */
+    suspend fun feed(before: Int? = null): Feed = parseFeed(get(if (before == null) "feed" else "feed?before=$before"))
 
     /** FCM-токен телефона для push (null — больше не присылать). Можно и телефону «только просмотр». */
     suspend fun registerPush(token: String?) {

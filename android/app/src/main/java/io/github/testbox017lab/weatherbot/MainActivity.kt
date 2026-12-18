@@ -27,7 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 
 class MainActivity : ComponentActivity() {
-    /** Сообщение из нажатого уведомления — показываем поверх приложения. */
+    /** Сообщение из нажатого уведомления — MainScreen откроет для него свой экран. */
     private val opened = mutableStateOf<PushMessage?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -36,8 +36,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) readPush(intent)
         setContent {
             AppTheme {
-                App()
-                opened.value?.let { msg -> MessageDialog(msg) { opened.value = null } }
+                App(opened.value) { opened.value = null }
             }
         }
     }
@@ -49,12 +48,16 @@ class MainActivity : ComponentActivity() {
 
     private fun readPush(intent: Intent?) {
         val body = intent?.getStringExtra(Push.EXTRA_BODY) ?: return
-        opened.value = PushMessage(intent.getStringExtra(Push.EXTRA_TITLE).orEmpty(), body)
+        val place = if (intent.hasExtra(Push.EXTRA_LAT) && intent.hasExtra(Push.EXTRA_LON)) Place(
+            intent.getStringExtra(Push.EXTRA_NAME).orEmpty(),
+            intent.getDoubleExtra(Push.EXTRA_LAT, 0.0), intent.getDoubleExtra(Push.EXTRA_LON, 0.0),
+        ) else null
+        opened.value = PushMessage(intent.getStringExtra(Push.EXTRA_TITLE).orEmpty(), body, place)
     }
 }
 
 @Composable
-private fun MessageDialog(msg: PushMessage, onClose: () -> Unit) {
+fun MessageDialog(msg: PushMessage, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(msg.title) },
@@ -75,8 +78,9 @@ fun AppTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = scheme, content = content)
 }
 
+/** [opened] — сообщение из нажатого уведомления; [onOpened] — экран для него уже показан. */
 @Composable
-fun App() {
+fun App(opened: PushMessage? = null, onOpened: () -> Unit = {}) {
     val ctx = LocalContext.current
     var conn by remember { mutableStateOf(Store.load(ctx)) }
     val current = conn
@@ -89,6 +93,8 @@ fun App() {
         val scope = rememberCoroutineScope()
         MainScreen(
             conn = current,
+            opened = opened,
+            onOpened = onOpened,
             onLogout = {
                 scope.launch {
                     Push.unregister(ctx)  // бот перестанет слать push на этот телефон
