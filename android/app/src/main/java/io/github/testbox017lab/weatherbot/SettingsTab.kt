@@ -2,6 +2,7 @@ package io.github.testbox017lab.weatherbot
 
 import android.app.LocaleManager
 import android.os.LocaleList
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,6 +40,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun SettingsTab(api: Api, conn: Connection, onLogout: () -> Unit, modifier: Modifier) {
     var confirmLogout by remember { mutableStateOf(false) }
+    val activity = LocalActivity.current
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -51,9 +53,15 @@ fun SettingsTab(api: Api, conn: Connection, onLogout: () -> Unit, modifier: Modi
         HorizontalDivider()
         UpdateSection()
         HorizontalDivider()
+        Text(stringResource(R.string.settings_exit), style = MaterialTheme.typography.titleMedium)
+        // Закрыть: приложение уходит и из списка недавних, телефон остаётся подключённым (push приходят).
+        Button(onClick = { activity?.finishAndRemoveTask() }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.exit_close))
+        }
         OutlinedButton(onClick = { confirmLogout = true }, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.settings_logout))
         }
+        Text(stringResource(R.string.exit_hint), style = MaterialTheme.typography.bodySmall)
     }
     if (confirmLogout) {
         AlertDialog(

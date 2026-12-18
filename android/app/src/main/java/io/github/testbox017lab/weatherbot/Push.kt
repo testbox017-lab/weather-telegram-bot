@@ -76,6 +76,7 @@ object Push {
         // вид, которого приложение не знает (или без пометки), считаем предупреждением
         val kind = data["kind"]?.takeIf { it in KINDS } ?: "alert"
         if (onlyAlerts(ctx) && kind != "alert" && kind != "test") return
+        if (Store.load(ctx) == null) return  // телефон отключён — старые push не показываем
         if (ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         createChannels(ctx)
         val title = data["title"].orEmpty()
@@ -118,10 +119,14 @@ object Push {
         runCatching { Api(conn).registerPush(token) }
     }
 
-    /** При отключении телефона — попросить бота больше не слать push (если бот доступен). */
-    suspend fun unregister(ctx: Context) {
-        val conn = Store.load(ctx) ?: return
-        runCatching { Api(conn).registerPush(null) }
+    /** При отключении телефона: удалить FCM-токен — даже если бот сейчас недоступен, следующий push на этот
+     *  токен FCM отклонит (UNREGISTERED), и бот сам его забудет. */
+    suspend fun forget(ctx: Context) {
+        if (!firebaseReady(ctx)) return
+        suspendCancellableCoroutine<Unit> { cont ->
+            FirebaseMessaging.getInstance().deleteToken()
+                .addOnCompleteListener { if (cont.isActive) cont.resume(Unit) }
+        }
     }
 }
 

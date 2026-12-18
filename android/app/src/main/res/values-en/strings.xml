@@ -53,7 +53,7 @@
     <string name="update_allow">Allow installs from this app and tap again</string>
     <string name="settings_logout">Disconnect this phone</string>
     <string name="logout_confirm_title">Disconnect the phone?</string>
-    <string name="logout_confirm_text">The app will forget its access key. To remove the phone from the bot too, send /app revoke there.</string>
+    <string name="logout_confirm_text">The bot will disconnect this phone (like /app revoke) and notifications will stop. Reconnect with a new QR code from /app add.</string>
     <string name="logout_yes">Disconnect</string>
     <string name="cancel">Cancel</string>
     <string name="err_read_only">This phone is view only. Allow changes with /app full in the bot.</string>
@@ -121,4 +121,9 @@
     <string name="feed_empty_filter">No such messages yet.</string>
     <string name="feed_more">Show more</string>
     <string name="feed_tap_weather">Tap to open the weather</string>
+    <string name="settings_exit">Exit</string>
+    <string name="exit_close">Close the app</string>
+    <string name="exit_hint">“Close” closes the app; notifications keep coming. “Disconnect” makes the bot forget this phone (like /app revoke); reconnect with a new QR code from /app add.</string>
+    <string name="logout_done">Phone disconnected</string>
+    <string name="logout_offline">Can\'t reach the bot: the phone is disconnected only here. Remove it in the bot: /app revoke</string>
 </resources>

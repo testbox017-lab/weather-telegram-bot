@@ -53,7 +53,7 @@
     <string name="update_allow">Дозвольте встановлення з цього застосунку й натисніть ще раз</string>
     <string name="settings_logout">Відключити цей телефон</string>
     <string name="logout_confirm_title">Відключити телефон?</string>
-    <string name="logout_confirm_text">Застосунок забуде ключ доступу. Щоб прибрати телефон і з бота, надішліть там /app revoke.</string>
+    <string name="logout_confirm_text">Бот відключить цей телефон (як /app revoke), сповіщення більше не надходитимуть. Знову підключити можна новим QR-кодом з /app add.</string>
     <string name="logout_yes">Відключити</string>
     <string name="cancel">Скасувати</string>
     <string name="err_read_only">Телефону дозволено лише перегляд. Дозволити зміни: /app full у боті.</string>
@@ -121,4 +121,9 @@
     <string name="feed_empty_filter">Таких повідомлень поки немає.</string>
     <string name="feed_more">Показати ще</string>
     <string name="feed_tap_weather">Натисніть — відкриється погода</string>
+    <string name="settings_exit">Вихід</string>
+    <string name="exit_close">Закрити застосунок</string>
+    <string name="exit_hint">«Закрити» — застосунок закриється, сповіщення надходитимуть і далі. «Відключити» — бот забуде цей телефон (як /app revoke), знову підключити можна новим QR-кодом з /app add.</string>
+    <string name="logout_done">Телефон відключено</string>
+    <string name="logout_offline">Немає зв\'язку з ботом: телефон відключено лише тут. Приберіть його в боті: /app revoke</string>
 </resources>

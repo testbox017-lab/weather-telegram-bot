@@ -108,6 +108,15 @@ class AppTokens:
         self._save()
         return rec
 
+    def revoke_token(self, token: str | None) -> dict | None:
+        """Отключить устройство по его же токену (кнопка «Отключить телефон» в приложении)."""
+        rec = self.check(token)
+        if rec is None:
+            return None
+        self._data.pop(digest(token), None)
+        self._save()
+        return rec
+
     def set_push(self, token: str, fcm_token: str | None) -> bool:
         """FCM-токен телефона (для push), присланный приложением; None — убрать."""
         rec = self._data.get(digest(token)) if token else None

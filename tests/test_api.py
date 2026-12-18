@@ -555,3 +555,25 @@ async def test_telegram_copy_failure_does_not_break_change(stores):
         assert r.status == 200 and core.saved.list(UID)
     finally:
         await c.close()
+
+
+@pytest.mark.asyncio
+async def test_phone_logs_out_itself(stores):
+    bot = SendBot()
+    c = TestClient(TestServer(api.build_app(stores, bot)))
+    await c.start_server()
+    try:
+        read_only = stores.issue(UID, "Pixel")  # и телефону «только просмотр» можно отключиться
+        other = stores.issue(UID, "Tablet")
+        core.app_feed.add(UID, "alert", "k", "x")
+        r = await c.post("/api/v1/logout", headers={"Authorization": f"Bearer {read_only}"})
+        assert r.status == 200 and (await r.json())["ok"] is True
+        assert stores.check(read_only) is None and [d["name"] for d in stores.list(UID)] == ["Tablet"]
+        assert core.app_feed.list(UID)  # второй телефон ещё подключён — лента остаётся
+        assert bot.sent == [(UID, "📱 Из приложения: 📴 Устройство «Pixel» отключено")]
+        assert (await c.get("/api/v1/places", headers={"Authorization": f"Bearer {read_only}"})).status == 401
+        assert (await c.post("/api/v1/logout", headers={"Authorization": f"Bearer {other}"})).status == 200
+        assert stores.list(UID) == [] and core.app_feed.list(UID) == []
+        assert (await c.post("/api/v1/logout", headers={"Authorization": f"Bearer {other}"})).status == 401
+    finally:
+        await c.close()
