@@ -21,7 +21,7 @@ import java.time.format.FormatStyle
 
 /**
  * Виджет погоды на главном экране (RemoteViews). Обновляет его система раз в 30 минут (updatePeriodMillis) —
- * своих фоновых опросов нет, батарея почти не тратится. Ещё обновляется при запуске приложения.
+ * своих фоновых опросов нет, батарея почти не тратится. Ещё обновляется при запуске приложения и кнопкой 🔄.
  * Нет связи — показываем последнюю удачную сводку (с её временем). Нажатие открывает погоду этого места.
  */
 class WeatherWidget : AppWidgetProvider() {
@@ -42,17 +42,23 @@ class WeatherWidget : AppWidgetProvider() {
         private const val PREFS = "widget"
         private const val KEY = "last"
 
+        private fun ids(ctx: Context): IntArray =
+            AppWidgetManager.getInstance(ctx).getAppWidgetIds(ComponentName(ctx, WeatherWidget::class.java))
+
+        private fun updateIntent(ctx: Context, ids: IntArray) = Intent(ctx, WeatherWidget::class.java)
+            .setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+
         /** Обновить все виджеты (при запуске приложения и после отключения телефона). */
         fun updateAll(ctx: Context) {
-            val manager = AppWidgetManager.getInstance(ctx)
-            val ids = manager.getAppWidgetIds(ComponentName(ctx, WeatherWidget::class.java))
-            if (ids.isEmpty()) return
-            ctx.sendBroadcast(
-                Intent(ctx, WeatherWidget::class.java)
-                    .setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
-                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids),
-            )
+            val ids = ids(ctx)
+            if (ids.isNotEmpty()) ctx.sendBroadcast(updateIntent(ctx, ids))
         }
+
+        /** Кнопка 🔄 на виджете: то же обновление, что раз в 30 минут, но сейчас. */
+        private fun refreshButton(ctx: Context): PendingIntent = PendingIntent.getBroadcast(
+            ctx, 2, updateIntent(ctx, ids(ctx)), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
 
         private suspend fun refresh(ctx: Context, manager: AppWidgetManager, ids: IntArray) {
             val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -97,6 +103,7 @@ class WeatherWidget : AppWidgetProvider() {
             setTextViewText(R.id.widget_updated, "")
             setTextViewText(R.id.widget_temp, "")
             setOnClickPendingIntent(R.id.widget_root, openApp(ctx, null))
+            setOnClickPendingIntent(R.id.widget_refresh, refreshButton(ctx))
         }
 
         private fun render(ctx: Context, w: WidgetData) = RemoteViews(ctx.packageName, R.layout.widget_weather).apply {
@@ -106,6 +113,7 @@ class WeatherWidget : AppWidgetProvider() {
             setTextViewText(R.id.widget_updated, updatedTime(w.updated)?.let { ctx.getString(R.string.widget_updated, it) }.orEmpty())
             setTextViewText(R.id.widget_temp, w.temp?.let { "$it°" }.orEmpty())
             setOnClickPendingIntent(R.id.widget_root, openApp(ctx, w.place))
+            setOnClickPendingIntent(R.id.widget_refresh, refreshButton(ctx))
         }
 
         private fun widgetLine(ctx: Context, w: WidgetData): String = buildList {

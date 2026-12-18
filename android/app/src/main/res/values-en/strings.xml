@@ -111,7 +111,6 @@
     <string name="channel_quiet">At night (silent)</string>
     <string name="settings_push_on">Push notifications: on</string>
     <string name="settings_push_off">Push notifications: not yet (needs the Firebase key on the server and notification permission)</string>
-    <string name="settings_only_alerts">Notify about alerts only</string>
     <string name="tab_feed">Messages</string>
     <string name="filter_all">All</string>
     <string name="filter_alerts">Alerts</string>
@@ -135,4 +134,9 @@
     <string name="widget_updated">updated %1$s</string>
     <string name="action_weather">Weather</string>
     <string name="action_snooze">Snooze 1 hour</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_push_enabled">Push notifications</string>
+    <string name="settings_push_disabled_hint">Off: the bot sends no notifications to this phone. Telegram works as before, and the Messages feed still fills up.</string>
+    <string name="settings_android_notifications">Sound and style (Android settings)</string>
+    <string name="widget_refresh">Refresh</string>
 </resources>

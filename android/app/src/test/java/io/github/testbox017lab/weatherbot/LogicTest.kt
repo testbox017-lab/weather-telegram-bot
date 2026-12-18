@@ -81,4 +81,12 @@ class LogicTest {
         assertNull(w.max)
         assertEquals(60, w.rain)
     }
+
+    @Test
+    fun pushShownByMasterSwitchAndKind() {
+        assertTrue(shouldShow(true, true, "sub"))
+        assertFalse(shouldShow(true, false, "sub"))
+        assertTrue(shouldShow(true, false, "test"))  // пробный push — при любом выборе видов
+        assertFalse(shouldShow(false, true, "alert"))
+    }
 }

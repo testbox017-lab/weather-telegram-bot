@@ -47,7 +47,8 @@ fun SettingsTab(api: Api, conn: Connection, onLogout: () -> Unit, modifier: Modi
     ) {
         ConnectionSection(api, conn)
         AuthSwitch()
-        OnlyAlertsSwitch()
+        HorizontalDivider()
+        NotificationsSection()
         HorizontalDivider()
         LanguageSection()
         HorizontalDivider()
@@ -104,13 +105,37 @@ private fun ConnectionSection(api: Api, conn: Connection) {
     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 }
 
+/** Уведомления: общий выключатель (бот перестаёт слать push) и виды; каналы со звуком — в настройках Android. */
 @Composable
-private fun OnlyAlertsSwitch() {
+private fun NotificationsSection() {
     val ctx = LocalContext.current
-    var on by remember { mutableStateOf(Push.onlyAlerts(ctx)) }
+    val scope = rememberCoroutineScope()
+    var on by remember { mutableStateOf(Push.enabled(ctx)) }
+    Text(stringResource(R.string.settings_notifications), style = MaterialTheme.typography.titleMedium)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.settings_only_alerts), Modifier.weight(1f))
-        Switch(checked = on, onCheckedChange = { on = it; Push.setOnlyAlerts(ctx, it) })
+        Text(stringResource(R.string.settings_push_enabled), Modifier.weight(1f))
+        Switch(checked = on, onCheckedChange = { v -> on = v; scope.launch { Push.setEnabled(ctx, v) } })
+    }
+    if (on) {
+        Push.KINDS.filter { it != "test" }.forEach { kind -> KindSwitch(kind) }
+    } else {
+        Text(stringResource(R.string.settings_push_disabled_hint), style = MaterialTheme.typography.bodySmall)
+    }
+    TextButton(onClick = {
+        ctx.startActivity(
+            android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName),
+        )
+    }) { Text(stringResource(R.string.settings_android_notifications)) }
+}
+
+@Composable
+private fun KindSwitch(kind: String) {
+    val ctx = LocalContext.current
+    var on by remember(kind) { mutableStateOf(Push.kindEnabled(ctx, kind)) }
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(Push.channelName(kind)), Modifier.weight(1f))
+        Switch(checked = on, onCheckedChange = { on = it; Push.setKindEnabled(ctx, kind, it) })
     }
 }
 
