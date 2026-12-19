@@ -139,4 +139,13 @@
     <string name="settings_push_disabled_hint">Вимкнено: бот не надсилає сповіщення на цей телефон. У Telegram усе приходить як раніше, стрічка «Повідомлення» теж поповнюється.</string>
     <string name="settings_android_notifications">Звук і вигляд сповіщень (налаштування Android)</string>
     <string name="widget_refresh">Оновити</string>
+    <string name="err_too_many">Забагато запитів. Зачекайте кілька хвилин і повторіть.</string>
+    <string name="err_funnel_off">Доступ через інтернет (Funnel) у боті вимкнено.</string>
+    <string name="connect_no_funnel">У цьому QR-коді немає адреси Funnel: у боті не ввімкнено доступ через інтернет (API_FUNNEL_URL).</string>
+    <string name="connect_same_phone">Бот надіслав QR на цей самий телефон? Натисніть у Telegram на посилання під QR (воно скопіюється) або зробіть знімок екрана.</string>
+    <string name="connect_paste">📋 Вставити посилання</string>
+    <string name="connect_photo">🖼 QR із фото</string>
+    <string name="connect_no_link">У буфері обміну немає посилання від бота. Натисніть на посилання під QR у Telegram — воно скопіюється.</string>
+    <string name="connect_no_qr_in_photo">На картинці не знайшовся QR-код. Потрібен знімок екрана з QR від бота.</string>
+    <string name="connect_already">Телефон уже підключено. Підключити знову: Налаштування → Вихід → «Відключити цей телефон».</string>
 </resources>

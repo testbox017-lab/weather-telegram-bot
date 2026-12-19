@@ -1448,6 +1448,18 @@ T.update({
     "Адрес API не задан (API_PUBLIC_URL в .env) — приложение попросит ввести его вручную.": (
         "Адресу API не задано (API_PUBLIC_URL у .env) — застосунок попросить ввести її вручну.",
         "The API address is not set (API_PUBLIC_URL in .env) — the app will ask you to enter it."),
+    "Код подходит обоим приложениям: обычному (через Tailscale) и «Погода · Funnel» (без Tailscale). "
+    "Для второго телефона или второго приложения — другое имя: /app add <i>имя</i>": (
+        "Код підходить обом застосункам: звичайному (через Tailscale) і «Погода · Funnel» (без Tailscale). "
+        "Для другого телефона чи другого застосунку — інше ім'я: /app add <i>ім'я</i>",
+        "The code works for both apps: the regular one (via Tailscale) and “Weather · Funnel” (no Tailscale). "
+        "For a second phone or the second app use another name: /app add <i>name</i>"),
+    "Этот же телефон? Нажмите на ссылку ниже — она скопируется, — и в приложении выберите "
+    "«📋 Вставить ссылку». Или сохраните снимок экрана и выберите «🖼 QR из фото».": (
+        "Цей самий телефон? Натисніть на посилання нижче — воно скопіюється, — і в застосунку виберіть "
+        "«📋 Вставити посилання». Або збережіть знімок екрана й виберіть «🖼 QR із фото».",
+        "Same phone? Tap the link below to copy it, then choose “📋 Paste link” in the app. "
+        "Or save a screenshot and choose “🖼 QR from photo”."),
     "⚠️ API сейчас выключен: в .env нет API_PORT.": (
         "⚠️ API зараз вимкнено: у .env немає API_PORT.",
         "⚠️ The API is off right now: there is no API_PORT in .env."),

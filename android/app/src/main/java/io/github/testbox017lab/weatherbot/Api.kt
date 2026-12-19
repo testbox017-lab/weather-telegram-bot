@@ -59,16 +59,51 @@ fun parseFeed(o: JSONObject): Feed = Feed(
     o.optBoolean("more"),
 )
 
-/** Данные из QR-кода команды /app add: {"v":1,"url":"http://…:8085","token":"…"}. */
+/**
+ * Данные из QR-кода команды /app add: {"v":1,"url":"http://…:8085","f":"https://….ts.net","token":"…"}.
+ * url — адрес в Tailscale (обычное приложение), f — адрес через Funnel (только https; «Погода · Funnel»).
+ */
 data class Connection(val url: String, val token: String) {
     companion object {
-        fun fromQr(text: String): Connection? = runCatching {
+        fun fromQr(text: String, funnel: Boolean = BuildConfig.FUNNEL): Connection? = runCatching {
             val o = JSONObject(text)
-            val url = o.getString("url").trimEnd('/')
+            val url = o.optString(if (funnel) "f" else "url").trimEnd('/')
             val token = o.getString("token")
-            if (o.optInt("v") != 1 || token.isBlank() || !(url.startsWith("http://") || url.startsWith("https://"))) null
+            val okUrl = url.startsWith("https://") || (!funnel && url.startsWith("http://"))
+            if (o.optInt("v") != 1 || token.isBlank() || !okUrl) null
             else Connection(url, token)
         }.getOrNull()
+
+        /** QR из бота, но без адреса Funnel: в боте не задан API_FUNNEL_URL. */
+        fun qrWithoutFunnel(text: String): Boolean = runCatching {
+            linkParams(text)?.let { return@runCatching it["t"].orEmpty().isNotBlank() && it["f"].isNullOrBlank() }
+            val o = JSONObject(text)
+            o.optInt("v") == 1 && o.optString("token").isNotBlank() && o.optString("f").isBlank()
+        }.getOrDefault(false)
+
+        private val LINK = Regex("""weatherbot://link\?[A-Za-z0-9%._~&=+\-]+""")
+
+        /** Параметры ссылки weatherbot://link?u=…&f=…&t=… из любого текста (могут скопировать всё сообщение). */
+        fun linkParams(text: String): Map<String, String>? {
+            val m = LINK.find(text.replace("&amp;", "&")) ?: return null
+            return m.value.substringAfter('?').split('&').mapNotNull { kv ->
+                val (k, v) = kv.split('=', limit = 2).takeIf { it.size == 2 } ?: return@mapNotNull null
+                k to java.net.URLDecoder.decode(v, "UTF-8")
+            }.toMap()
+        }
+
+        /** Ссылка из бота (под QR) → подключение: тот же выбор адреса, что у QR. */
+        fun fromLink(text: String, funnel: Boolean = BuildConfig.FUNNEL): Connection? {
+            val p = linkParams(text) ?: return null
+            val url = p[if (funnel) "f" else "u"].orEmpty().trimEnd('/')
+            val token = p["t"].orEmpty()
+            val okUrl = url.startsWith("https://") || (!funnel && url.startsWith("http://"))
+            return if (token.isBlank() || !okUrl) null else Connection(url, token)
+        }
+
+        /** QR-код (JSON) или ссылка из бота — что угодно, чем бот выдаёт подключение. */
+        fun parse(text: String, funnel: Boolean = BuildConfig.FUNNEL): Connection? =
+            fromQr(text.trim(), funnel) ?: fromLink(text, funnel)
     }
 }
 
@@ -164,6 +199,15 @@ class Api(private val conn: Connection) {
     suspend fun widgetRaw(): JSONObject = get("widget")
 
     /** Отключить этот телефон в боте (как /app revoke): токен перестаёт действовать. */
+    /** Обменять токен из QR на постоянный (POST /api/v1/link): токен из QR перестаёт работать, а сообщение с QR
+     *  бот сразу удаляет. Старый бот без /link (404) — оставляем токен как есть. */
+    suspend fun link(): Connection = try {
+        val token = request("link", JSONObject()).optString("token")
+        if (token.isBlank()) conn else conn.copy(token = token)
+    } catch (e: ApiException) {
+        if (e.code == 404) conn else throw e
+    }
+
     suspend fun logout() {
         request("logout", JSONObject())
     }

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- «Погода · Funnel»: отдельная сборка без Tailscale на телефоне (через публичный https-адрес Tailscale Funnel). -->
+<resources>
+    <string name="app_name">Погода · Funnel</string>
+    <string name="connect_text">Tailscale на телефоне не нужен.\n1. Откройте личный чат с @MyWeatherOpenMeteobot и отправьте /app add и имя (другое, чем у обычного приложения).\n2. Нажмите кнопку ниже и наведите камеру на QR-код из бота.</string>
+    <string name="err_network">Нет связи с ботом. Есть ли интернет?</string>
+</resources>

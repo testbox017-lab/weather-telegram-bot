@@ -140,4 +140,13 @@
     <string name="settings_android_notifications">Звук и вид уведомлений (настройки Android)</string>
     <string name="widget_refresh">Обновить</string>
     <string name="widget_refresh_icon" translatable="false">🔄</string>
+    <string name="err_too_many">Слишком много запросов. Подождите пару минут и повторите.</string>
+    <string name="err_funnel_off">Доступ через интернет (Funnel) в боте выключен.</string>
+    <string name="connect_no_funnel">В этом QR-коде нет адреса Funnel: в боте не включён доступ через интернет (API_FUNNEL_URL).</string>
+    <string name="connect_same_phone">Бот прислал QR на этот же телефон? Нажмите в Telegram на ссылку под QR (она скопируется) или сделайте снимок экрана.</string>
+    <string name="connect_paste">📋 Вставить ссылку</string>
+    <string name="connect_photo">🖼 QR из фото</string>
+    <string name="connect_no_link">В буфере обмена нет ссылки из бота. Нажмите на ссылку под QR в Telegram — она скопируется.</string>
+    <string name="connect_no_qr_in_photo">На картинке не нашёлся QR-код. Нужен снимок экрана с QR из бота.</string>
+    <string name="connect_already">Телефон уже подключён. Подключить заново: Настройки → Выход → «Отключить этот телефон».</string>
 </resources>

@@ -3,7 +3,9 @@
 Телефон привязан к тому чату, где сделали /app add: видит его места, рассылки, предупреждения и настройки.
 У каждого члена семьи — свой /app add в своей личке с ботом.
 
-/app add <имя> — бот присылает QR-код с адресом API и токеном; приложение сканирует его один раз.
+/app add <имя> — бот присылает QR-код с адресом API и токеном (и то же ссылкой weatherbot://link — для этого же
+телефона: скопировать или открыть); приложение сканирует его один раз
+и сразу меняет токен на постоянный (POST /api/v1/link) — тогда сообщение с QR удаляется сразу.
 Сообщение с QR удаляется через QR_TTL секунд (очередь в базе — переживает перезапуск, apptokens.QrQueue),
 в базе остаётся только хеш токена (apptokens.py).
 """
@@ -14,6 +16,7 @@ import logging
 import os
 from datetime import datetime, timedelta, timezone
 from html import escape
+from urllib.parse import urlencode
 
 from aiogram import Bot, Router
 from aiogram.filters import Command, CommandObject
@@ -29,9 +32,23 @@ QR_TTL = 300  # 5 минут
 CLEAN_EVERY = 20  # секунд между проверками очереди удаления
 
 
-def qr_payload(url: str | None, token: str) -> str:
-    """Что зашито в QR: версия, адрес API (если задан API_PUBLIC_URL) и токен."""
-    return json.dumps({"v": 1, "url": url or "", "token": token}, separators=(",", ":"))
+def qr_payload(url: str | None, token: str, funnel: str | None = None) -> str:
+    """Что зашито в QR: версия, адрес API в Tailscale (API_PUBLIC_URL), адрес через Funnel (API_FUNNEL_URL, «f»)
+    и токен. Один QR подходит обоим приложениям: обычное берёт url, «Погода · Funnel» — f."""
+    data = {"v": 1, "url": url or "", "token": token}
+    if funnel:
+        data["f"] = funnel
+    return json.dumps(data, separators=(",", ":"))
+
+
+LINK_SCHEME = "weatherbot://link"
+
+
+def link_url(url: str | None, token: str, funnel: str | None = None) -> str:
+    """То же, что в QR, ссылкой — для подключения с того же телефона, где открыт Telegram (камерой свой экран
+    не отсканировать): u — адрес в Tailscale, f — через Funnel, t — токен. Приложение берёт свой адрес."""
+    params = {k: v for k, v in (("u", url or ""), ("f", funnel or ""), ("t", token)) if v}
+    return LINK_SCHEME + "?" + urlencode(params)
 
 
 def qr_png(text: str) -> bytes:
@@ -139,18 +156,25 @@ async def test_push(user_id: int) -> str:
 
 
 async def add_device(m: Message, name: str) -> None:
-    token = core.app_tokens.issue(m.from_user.id, name)
+    token = core.app_tokens.issue(m.from_user.id, name, qr=True)
     if token is None:
         await m.answer(_("Уже подключено слишком много устройств. Отключите лишнее: /app list"))
         return
     url = (os.getenv("API_PUBLIC_URL") or "").strip().rstrip("/")
+    funnel = api.funnel_url_from_env()
     lines = [_("📱 Отсканируйте код в приложении. Сообщение удалится через 5 минут.")]
-    if not url:
+    if funnel:
+        lines.append(_("Код подходит обоим приложениям: обычному (через Tailscale) и «Погода · Funnel» (без Tailscale). "
+                       "Для второго телефона или второго приложения — другое имя: /app add <i>имя</i>"))
+    lines.append(_("Этот же телефон? Нажмите на ссылку ниже — она скопируется, — и в приложении выберите "
+                   "«📋 Вставить ссылку». Или сохраните снимок экрана и выберите «🖼 QR из фото»."))
+    lines.append(f"<code>{escape(link_url(url, token, funnel))}</code>")
+    if not url and not funnel:
         lines.append(_("Адрес API не задан (API_PUBLIC_URL в .env) — приложение попросит ввести его вручную."))
     if api.port_from_env() is None:
         lines.append(_("⚠️ API сейчас выключен: в .env нет API_PORT."))
     try:
-        png = await asyncio.to_thread(qr_png, qr_payload(url, token))
+        png = await asyncio.to_thread(qr_png, qr_payload(url, token, funnel))
         sent = await m.answer_photo(BufferedInputFile(png, filename="app.png"), caption="\n".join(lines))
     except Exception:
         logging.exception("app qr error")
@@ -158,3 +182,4 @@ async def add_device(m: Message, name: str) -> None:
         await m.answer(_("Не удалось сделать QR-код, попробуйте позже 🙏"))
         return
     core.app_qr.add(m.chat.id, sent.message_id, datetime.now(timezone.utc) + timedelta(seconds=QR_TTL))
+    core.app_tokens.set_qr_message(token, m.chat.id, sent.message_id)  # после обмена токена QR удалится сразу

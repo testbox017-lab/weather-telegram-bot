@@ -10,7 +10,7 @@ import logging
 import re
 import secrets
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import db
@@ -21,6 +21,7 @@ DEVICE_LIMIT = 10
 PUSH_TOKEN_LIMIT = 4096
 FEED_LIMIT = 300  # сообщений в ленте приложения на чат
 QR_KEY = re.compile(r"-?\d+:\d+")
+QR_LINK_TTL = 600  # токен из QR через Funnel годится только для обмена (POST /link) и только 10 минут
 
 
 def digest(token: str) -> str:
@@ -51,19 +52,58 @@ class AppTokens:
         rows = [v for v in self._data.values() if v["user"] == user_id]
         return sorted(rows, key=lambda v: v.get("created", ""))
 
-    def issue(self, user_id: int, name: str, level: str = "read", now: datetime | None = None) -> str | None:
+    def issue(self, user_id: int, name: str, level: str = "read", now: datetime | None = None,
+              qr: bool = False) -> str | None:
         """Новый токен (вернётся один раз, в базе — только хеш). То же имя — старый токен отзывается.
-        None — уже DEVICE_LIMIT устройств."""
+        qr=True — токен для QR-кода: приложение сразу меняет его на постоянный (link), через Funnel он годится
+        только для обмена и QR_LINK_TTL секунд. None — уже DEVICE_LIMIT устройств."""
         name = " ".join(name.split())[:NAME_LIMIT] or "phone"
         level = level if level in LEVELS else "read"
         self._drop(user_id, name)
         if len(self.list(user_id)) >= DEVICE_LIMIT:
             return None
         token = secrets.token_urlsafe(32)
-        stamp = (now or datetime.now(timezone.utc)).isoformat(timespec="seconds")
-        self._data[digest(token)] = {"user": user_id, "name": name, "level": level, "created": stamp, "last": None}
+        now = now or datetime.now(timezone.utc)
+        rec = {"user": user_id, "name": name, "level": level, "created": now.isoformat(timespec="seconds"), "last": None}
+        if qr:
+            rec["qr_until"] = (now + timedelta(seconds=QR_LINK_TTL)).isoformat(timespec="seconds")
+        self._data[digest(token)] = rec
         self._save()
         return token
+
+    @staticmethod
+    def qr_valid(rec: dict, now: datetime | None = None) -> bool:
+        """Токен из QR ещё можно обменять через Funnel?"""
+        until = rec.get("qr_until")
+        if not until:
+            return False
+        try:
+            return (now or datetime.now(timezone.utc)) < datetime.fromisoformat(until)
+        except ValueError:
+            return False
+
+    def set_qr_message(self, token: str, chat_id: int, message_id: int) -> None:
+        """Где лежит сообщение с QR этого токена — после обмена его сразу удаляем."""
+        rec = self._data.get(digest(token))
+        if rec is not None:
+            rec["qr_msg"] = [chat_id, message_id]
+            self._save()
+
+    def link(self, token: str | None) -> "tuple[str, dict, list | None] | None":  # list занято методом
+        """Обменять токен из QR на постоянный: прежний перестаёт работать. Возвращает (новый токен, запись,
+        [чат, сообщение с QR] или None). Уже постоянный токен возвращается как есть. None — токен неизвестен."""
+        rec = self.check(token)
+        if rec is None:
+            return None
+        if "qr_until" not in rec:
+            return token, rec, None
+        msg = rec.pop("qr_msg", None)
+        rec.pop("qr_until", None)
+        new = secrets.token_urlsafe(32)
+        self._data.pop(digest(token), None)
+        self._data[digest(new)] = rec
+        self._save()
+        return new, rec, msg
 
     def check(self, token: str | None) -> dict | None:
         """Запись устройства по токену или None. Сравнение хешей — за постоянное время."""

@@ -15,16 +15,35 @@ import java.security.MessageDigest
 /**
  * Обновление из GitHub Releases. Номер последнего выпуска берём из переадресации
  * github.com/…/releases/latest → …/tag/app-v1.2.3 (не через api.github.com: там лимит 60 запросов в час).
+ * «Погода · Funnel» выпускается отдельно (funnel-vX.Y.Z, не «Latest» — иначе обычное приложение увидело бы
+ * чужой тег): её номер — в funnel-version.txt постоянного выпуска funnel-latest.
  * Рядом с APK лежит .sha256 — файл проверяется перед установкой.
  */
 object Updater {
     private const val REPO = "https://github.com/testbox017-lab/weather-telegram-bot"
+    private val TAG = if (BuildConfig.FUNNEL) "funnel-v" else "app-v"
+    private val APK = if (BuildConfig.FUNNEL) "weather-funnel-" else "weather-app-"
 
     class NotReady : Exception("release assets are not uploaded yet")
     class BadHash : Exception("sha256 mismatch")
 
     /** Версия последнего выпуска («1.2.3») или null, если выпусков ещё нет. */
-    suspend fun latest(): String? = withContext(Dispatchers.IO) {
+    suspend fun latest(): String? = if (BuildConfig.FUNNEL) latestFunnel() else latestApp()
+
+    /** funnel-version.txt из выпуска funnel-latest (переадресация на хранилище GitHub — по GET она работает). */
+    private suspend fun latestFunnel(): String? = withContext(Dispatchers.IO) {
+        val http = URL("$REPO/releases/download/funnel-latest/funnel-version.txt").openConnection() as HttpURLConnection
+        http.connectTimeout = 10_000
+        http.readTimeout = 15_000
+        try {
+            if (http.responseCode != 200) return@withContext null
+            http.inputStream.bufferedReader().use { it.readText() }.trim().takeIf { it.matches(Regex("""\d+\.\d+\.\d+""")) }
+        } finally {
+            http.disconnect()
+        }
+    }
+
+    private suspend fun latestApp(): String? = withContext(Dispatchers.IO) {
         val http = URL("$REPO/releases/latest").openConnection() as HttpURLConnection
         http.instanceFollowRedirects = false
         http.requestMethod = "HEAD"
@@ -64,14 +83,14 @@ object Updater {
 
     /** Скачать APK версии [version] в кэш и проверить sha256. */
     suspend fun download(ctx: Context, version: String): File = withContext(Dispatchers.IO) {
-        val base = "$REPO/releases/download/app-v$version/weather-app-$version.apk"
+        val base = "$REPO/releases/download/$TAG$version/$APK$version.apk"
         val expected = fetch("$base.sha256").let { http ->
             try { http.inputStream.bufferedReader().readText().trim().split(Regex("\\s+")).first().lowercase() }
             finally { http.disconnect() }
         }
         val dir = File(ctx.cacheDir, "updates").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
-        val file = File(dir, "weather-app-$version.apk")
+        val file = File(dir, "$APK$version.apk")
         val digest = MessageDigest.getInstance("SHA-256")
         val http = fetch(base)
         try {

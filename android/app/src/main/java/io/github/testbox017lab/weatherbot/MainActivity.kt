@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,14 +31,19 @@ import androidx.compose.ui.platform.LocalContext
 class MainActivity : ComponentActivity() {
     /** Сообщение из нажатого уведомления — MainScreen откроет для него свой экран. */
     private val opened = mutableStateOf<PushMessage?>(null)
+    /** Нажатая ссылка weatherbot://link из бота — экран подключения возьмёт из неё свой адрес. */
+    private val link = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) readPush(intent)
+        if (savedInstanceState == null) {
+            readPush(intent)
+            readLink(intent)
+        }
         setContent {
             AppTheme {
-                App(opened.value) { opened.value = null }
+                App(opened.value, { opened.value = null }, link.value, { link.value = null })
             }
         }
     }
@@ -45,6 +51,14 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         readPush(intent)
+        readLink(intent)
+    }
+
+    private fun readLink(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (intent.action == Intent.ACTION_VIEW && data.scheme == "weatherbot" && data.host == "link") {
+            link.value = data.toString()
+        }
     }
 
     private fun readPush(intent: Intent?) {
@@ -79,14 +93,21 @@ fun AppTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = scheme, content = content)
 }
 
-/** [opened] — сообщение из нажатого уведомления; [onOpened] — экран для него уже показан. */
+/** [opened] — сообщение из нажатого уведомления; [onOpened] — экран для него уже показан.
+ *  [link] — нажатая ссылка подключения из бота; [onLinkUsed] — её уже взяли. */
 @Composable
-fun App(opened: PushMessage? = null, onOpened: () -> Unit = {}) {
+fun App(opened: PushMessage? = null, onOpened: () -> Unit = {}, link: String? = null, onLinkUsed: () -> Unit = {}) {
     val ctx = LocalContext.current
     var conn by remember { mutableStateOf(Store.load(ctx)) }
     val current = conn
+    if (current != null && link != null) {
+        LaunchedEffect(link) {
+            onLinkUsed()
+            Toast.makeText(ctx, R.string.connect_already, Toast.LENGTH_LONG).show()
+        }
+    }
     if (current == null) {
-        ConnectScreen(onConnected = { c ->
+        ConnectScreen(pending = link, onPendingUsed = onLinkUsed, onConnected = { c ->
             Store.save(ctx, c)
             conn = c
         })

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Значок «Погода · Funnel» — зелёный фон, чтобы не путать с обычным (синим). Остальные цвета — из main. -->
+<resources>
+    <color name="ic_launcher_background">#2E9E6B</color>
+</resources>

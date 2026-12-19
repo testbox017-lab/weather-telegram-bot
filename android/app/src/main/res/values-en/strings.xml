@@ -139,4 +139,13 @@
     <string name="settings_push_disabled_hint">Off: the bot sends no notifications to this phone. Telegram works as before, and the Messages feed still fills up.</string>
     <string name="settings_android_notifications">Sound and style (Android settings)</string>
     <string name="widget_refresh">Refresh</string>
+    <string name="err_too_many">Too many requests. Wait a couple of minutes and try again.</string>
+    <string name="err_funnel_off">Internet access (Funnel) is turned off in the bot.</string>
+    <string name="connect_no_funnel">This QR code has no Funnel address: internet access is not enabled in the bot (API_FUNNEL_URL).</string>
+    <string name="connect_same_phone">Did the bot send the QR to this same phone? Tap the link under the QR in Telegram (it gets copied) or take a screenshot.</string>
+    <string name="connect_paste">📋 Paste link</string>
+    <string name="connect_photo">🖼 QR from photo</string>
+    <string name="connect_no_link">There is no bot link in the clipboard. Tap the link under the QR in Telegram to copy it.</string>
+    <string name="connect_no_qr_in_photo">No QR code found in the picture. Use a screenshot of the bot\'s QR.</string>
+    <string name="connect_already">The phone is already connected. To reconnect: Settings → Exit → “Disconnect this phone”.</string>
 </resources>

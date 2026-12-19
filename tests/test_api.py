@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 from datetime import date, datetime, timedelta, timezone
+from html import escape
 from types import SimpleNamespace
 
 import pytest
@@ -296,7 +297,8 @@ async def test_app_add_sends_qr_with_token(owner, monkeypatch):
     assert data["url"] == "https://vps.tail1234.ts.net" and owner.check(data["token"])["name"] == "Pixel 8"
     caption = m.photos[0][1]
     assert "5" in caption and "API_PORT" not in caption and "API_PUBLIC_URL" not in caption
-    assert data["token"] not in caption
+    # та же ссылка для этого же телефона — моноширинным текстом (нажатие копирует)
+    assert f"<code>{escape(app_router.link_url(data['url'], data['token']))}</code>" in caption
     # удаление QR поставлено в очередь в базе: срок — через 5 минут
     soon = datetime.now(timezone.utc) + timedelta(seconds=app_router.QR_TTL)
     assert core.app_qr.due(soon - timedelta(seconds=30)) == []
@@ -602,3 +604,197 @@ async def test_widget_short_summary(client, monkeypatch):
     assert (body["temp"], body["feels"], body["min"], body["max"], body["rain"], body["wind"]) == (-4, -8, -7, -1, 60, 4)
     body = await (await get(client, "/api/v1/widget?lat=50.45&lon=30.52")).json()
     assert body["place"]["lat"] == 50.45 and calls[-1][1] == 1
+
+
+# ---------- Tailscale Funnel: выключатель, лимиты, обмен токена из QR ----------
+
+FUNNEL = {api.FUNNEL_HEADER: "?1", "X-Forwarded-For": "203.0.113.7"}
+
+
+def test_funnel_url_from_env():
+    assert api.funnel_url_from_env({}) == ""
+    assert api.funnel_url_from_env({"API_FUNNEL_URL": "http://x.ts.net"}) == ""  # только https
+    assert api.funnel_url_from_env({"API_FUNNEL_URL": " https://vps.tail1.ts.net/ "}) == "https://vps.tail1.ts.net"
+
+
+class DeleteBot:
+    def __init__(self):
+        self.deleted, self.sent = [], []
+
+    async def delete_message(self, chat_id, message_id):
+        self.deleted.append((chat_id, message_id))
+
+    async def send_message(self, chat_id, text, **kw):
+        self.sent.append((chat_id, text))
+
+
+@pytest_asyncio.fixture
+async def funnel(stores, monkeypatch):
+    monkeypatch.setenv("API_FUNNEL_URL", "https://vps.tail1.ts.net")
+    bot = DeleteBot()
+    c = TestClient(TestServer(api.build_app(stores, bot)))
+    await c.start_server()
+    c.bot = bot
+    yield c
+    await c.close()
+
+
+def hdr(token=None, ip="203.0.113.7", public=True):
+    h = {api.FUNNEL_HEADER: "?1", "X-Forwarded-For": ip} if public else {}
+    if token:
+        h["Authorization"] = f"Bearer {token}"
+    return h
+
+
+@pytest.mark.asyncio
+async def test_funnel_requests_refused_without_funnel_url(client, monkeypatch):
+    monkeypatch.delenv("API_FUNNEL_URL", raising=False)
+    r = await client.get("/api/v1/places", headers={**client.headers, **FUNNEL})
+    assert r.status == 403 and (await r.json())["error"] == "funnel disabled"
+    assert (await client.get("/api/v1/health", headers=FUNNEL)).status == 403
+    # через Tailscale — как раньше
+    assert (await get(client, "/api/v1/places")).status == 200
+
+
+@pytest.mark.asyncio
+async def test_funnel_permanent_token_works(funnel, stores):
+    token = stores.issue(UID, "Pixel")
+    r = await funnel.get("/api/v1/me", headers=hdr(token))
+    assert r.status == 200 and (await r.json())["funnel"] is True
+    r = await funnel.get("/api/v1/me", headers=hdr(token, public=False))
+    assert (await r.json())["funnel"] is False
+
+
+@pytest.mark.asyncio
+async def test_qr_token_via_funnel_only_for_link(funnel, stores):
+    qr = stores.issue(UID, "Pixel", qr=True)
+    stores.set_qr_message(qr, UID, 42)
+    core.app_qr.add(UID, 42, datetime.now(timezone.utc) + timedelta(minutes=5))
+    assert (await funnel.get("/api/v1/places", headers=hdr(qr))).status == 401
+    r = await funnel.post("/api/v1/link", headers=hdr(qr))
+    body = await r.json()
+    assert r.status == 200 and body["token"] != qr
+    new = body["token"]
+    # токен из QR больше не работает нигде, постоянный — везде; QR удалён сразу и снят с очереди
+    assert stores.check(qr) is None and stores.check(new)["name"] == "Pixel"
+    assert "qr_until" not in stores.check(new) and "qr_msg" not in stores.check(new)
+    assert funnel.bot.deleted == [(UID, 42)]
+    assert core.app_qr.due(datetime.now(timezone.utc) + timedelta(hours=1)) == []
+    assert (await funnel.get("/api/v1/places", headers=hdr(new))).status == 200
+    # повторный обмен постоянного токена ничего не меняет
+    r = await funnel.post("/api/v1/link", headers=hdr(new))
+    assert (await r.json())["token"] == new
+
+
+@pytest.mark.asyncio
+async def test_qr_token_via_tailnet_still_works_for_old_app(funnel, stores):
+    qr = stores.issue(UID, "Pixel", qr=True)
+    assert (await funnel.get("/api/v1/places", headers=hdr(qr, public=False))).status == 200
+    r = await funnel.post("/api/v1/link", headers=hdr(qr, public=False))
+    assert r.status == 200 and stores.check((await r.json())["token"])
+
+
+@pytest.mark.asyncio
+async def test_qr_token_expires_for_funnel(funnel, stores):
+    qr = stores.issue(UID, "Pixel", qr=True,
+                      now=datetime.now(timezone.utc) - timedelta(seconds=apptokens.QR_LINK_TTL + 1))
+    assert (await funnel.post("/api/v1/link", headers=hdr(qr))).status == 401
+    assert stores.check(qr)  # через Tailscale старое приложение ещё может
+
+
+def test_qr_valid_and_link_unknown(tmp_path):
+    t = AppTokens(tmp_path / "app_tokens.json")
+    now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    qr = t.issue(UID, "P", qr=True, now=now)
+    rec = t.check(qr)
+    assert AppTokens.qr_valid(rec, now + timedelta(seconds=599))
+    assert not AppTokens.qr_valid(rec, now + timedelta(seconds=600))
+    assert not AppTokens.qr_valid({"qr_until": "bad"}) and not AppTokens.qr_valid({})
+    assert t.link("nope") is None and t.link(None) is None
+
+
+@pytest.mark.asyncio
+async def test_funnel_bad_tokens_block_only_that_ip(funnel, stores):
+    token = stores.issue(UID, "Pixel")
+    for _i in range(api.Limiter.BAD):
+        assert (await funnel.get("/api/v1/me", headers=hdr("wrong"))).status == 401
+    # с этого адреса — 429 даже с верным токеном, с другого — работает
+    assert (await funnel.get("/api/v1/me", headers=hdr(token))).status == 429
+    assert (await funnel.get("/api/v1/me", headers=hdr(token, ip="198.51.100.9"))).status == 200
+    # через Tailscale лимитов нет
+    assert (await funnel.get("/api/v1/me", headers=hdr(token, public=False))).status == 200
+
+
+def test_limiter_rate_and_windows():
+    now = [0.0]
+    lim = api.Limiter(clock=lambda: now[0])
+    for _i in range(lim.RATE):
+        assert lim.allow("a")
+    assert not lim.allow("a") and lim.allow("b")
+    now[0] += lim.RATE_WINDOW
+    assert lim.allow("a")
+    for _i in range(lim.BAD):
+        lim.failed("c")
+    assert not lim.allow("c")
+    now[0] += lim.BAD_WINDOW
+    assert lim.allow("c") and "c" not in lim._bad
+
+
+def test_limiter_forgets_when_too_many_ips(monkeypatch):
+    lim = api.Limiter()
+    monkeypatch.setattr(api.Limiter, "MAX_IPS", 3)
+    for ip in "abcd":
+        lim.allow(ip)
+    assert len(lim._hits) <= 3
+
+
+def test_client_ip_from_forwarded_header():
+    req = SimpleNamespace(headers={"X-Forwarded-For": "203.0.113.7, 10.0.0.1"}, remote="172.17.0.1")
+    assert api.client_ip(req) == "203.0.113.7"
+    assert api.client_ip(SimpleNamespace(headers={}, remote="172.17.0.1")) == "172.17.0.1"
+
+
+@pytest.mark.asyncio
+async def test_app_add_qr_has_funnel_address_and_message_id(owner, monkeypatch):
+    monkeypatch.setenv("API_PUBLIC_URL", "http://vps.tail1.ts.net:8085")
+    monkeypatch.setenv("API_FUNNEL_URL", "https://vps.tail1.ts.net/")
+    monkeypatch.setenv("API_PORT", "8085")
+    payloads = []
+    monkeypatch.setattr(app_router, "qr_png", lambda text: payloads.append(text) or b"png")
+    m = FakeMessage(UID)
+    await app_router.app_cmd(m, cmd("add Pixel"))
+    data = json.loads(payloads[0])
+    assert data["url"] == "http://vps.tail1.ts.net:8085" and data["f"] == "https://vps.tail1.ts.net"
+    rec = owner.check(data["token"])
+    assert rec["qr_msg"] == [UID, 1] and "qr_until" in rec
+    assert "Funnel" in m.photos[0][1]
+
+
+def test_qr_payload_without_funnel_keeps_old_format():
+    assert json.loads(app_router.qr_payload("http://x", "t")) == {"v": 1, "url": "http://x", "token": "t"}
+
+
+def test_link_url_has_both_addresses():
+    from urllib.parse import parse_qs, urlsplit
+    link = app_router.link_url("http://vps.t.ts.net:8085", "tok-_1", "https://vps.t.ts.net")
+    parts = urlsplit(link)
+    assert link.startswith("weatherbot://link?")
+    assert parse_qs(parts.query) == {"u": ["http://vps.t.ts.net:8085"], "f": ["https://vps.t.ts.net"], "t": ["tok-_1"]}
+    assert "f=" not in app_router.link_url("http://x", "t")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("lang", ["ru", "uk", "en"])
+async def test_app_add_caption_fits_telegram_limit(owner, monkeypatch, lang):
+    from i18n import use
+    monkeypatch.setenv("API_PUBLIC_URL", "http://vps-e1465a4c.taile8bb5f.ts.net:8085")
+    monkeypatch.setenv("API_FUNNEL_URL", "https://vps-e1465a4c.taile8bb5f.ts.net")
+    monkeypatch.setattr(app_router, "qr_png", lambda text: b"png")
+    use(lang)
+    try:
+        m = FakeMessage(UID)
+        await app_router.app_cmd(m, cmd("add Pixel"))
+    finally:
+        use("ru")
+    caption = m.photos[0][1]
+    assert len(caption) <= 1024 and "weatherbot://link?" in caption and "&amp;" in caption

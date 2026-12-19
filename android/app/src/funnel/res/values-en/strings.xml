@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Weather · Funnel</string>
+    <string name="connect_text">No Tailscale needed on the phone.\n1. Open a private chat with @MyWeatherOpenMeteobot and send /app add with a name (different from the regular app).\n2. Tap the button below and point the camera at the bot\'s QR code.</string>
+    <string name="err_network">Can\'t reach the bot. Is the internet on?</string>
+</resources>
