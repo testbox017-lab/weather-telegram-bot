@@ -8,6 +8,12 @@
 Ответы — те же тексты, что в Telegram (HTML, на языке из /settings), и те же графики (PNG в base64),
 чтобы бот и приложение не расходились. Все пути — под /api/v1/.
 
+Tailscale Funnel (по желанию): `tailscale funnel` отдаёт /api/v1 в интернет по https — для отдельного приложения
+«Погода · Funnel», которому не нужен Tailscale на телефоне. tailscaled ставит на такие запросы заголовок
+`Tailscale-Funnel-Request` (подделку снаружи стирает) и пишет настоящий адрес в X-Forwarded-For. Публичные
+запросы: без API_FUNNEL_URL в .env — 403 (выключатель), лимит частоты на IP и лимит неверных токенов (429),
+токен из QR — только для обмена на постоянный (POST /api/v1/link) и только 10 минут.
+
 Изменения (POST, тело JSON) идут через те же хранилища и функции, что кнопки бота, и только для устройств
 уровня "full" (/app full), иначе 403. Каждое изменение дублируется в чат с пометкой «📱 Из приложения» —
 так видно, что и когда поменяли с телефона. Ответ: {"ok": true, "message": тот же текст без пометки}.
@@ -16,6 +22,8 @@ import asyncio
 import base64
 import logging
 import os
+import time
+from collections import deque
 from datetime import datetime, timezone
 from html import escape
 
@@ -27,7 +35,7 @@ import push
 import subs as subs_mod
 import trips as trips_mod
 from alerts import KINDS
-from apptokens import FEED_LIMIT
+from apptokens import FEED_LIMIT, AppTokens
 from i18n import _
 from places import NAME_LIMIT, coords_name
 from prefs import current_user
@@ -40,6 +48,9 @@ TOKEN_KEY = web.AppKey("tokens", object)
 BOT_KEY = web.AppKey("bot", object)
 SEARCH_LIMIT = 10
 RECORD_KEY = web.RequestKey("device", dict) if hasattr(web, "RequestKey") else "device"
+LIMITER_KEY = web.AppKey("limiter", object)
+FUNNEL_HEADER = "Tailscale-Funnel-Request"
+LINK_PATH = "/api/v1/link"
 
 
 def port_from_env(env: dict | None = None) -> int | None:
@@ -48,6 +59,68 @@ def port_from_env(env: dict | None = None) -> int | None:
     if not raw.isdigit() or not 0 < int(raw) < 65536:
         return None
     return int(raw)
+
+
+def funnel_url_from_env(env: dict | None = None) -> str:
+    """API_FUNNEL_URL из .env (https-адрес Funnel) или "" — тогда запросы через Funnel не принимаются."""
+    url = ((os.environ if env is None else env).get("API_FUNNEL_URL") or "").strip().rstrip("/")
+    return url if url.startswith("https://") else ""
+
+
+def is_public(request: web.Request) -> bool:
+    """Запрос пришёл из интернета через Tailscale Funnel (заголовок ставит tailscaled, снаружи его не подделать)."""
+    return FUNNEL_HEADER in request.headers
+
+
+def client_ip(request: web.Request) -> str:
+    """Настоящий адрес клиента Funnel: tailscaled перезаписывает X-Forwarded-For. Иначе — адрес соединения."""
+    fwd = request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+    return fwd or request.remote or "?"
+
+
+class Limiter:
+    """Лимиты для публичных запросов (Funnel) по IP: не больше RATE запросов в минуту и не больше BAD неверных
+    токенов за BAD_WINDOW секунд (дальше 429, пока окно не освободится). Всё в памяти: перезапуск сбрасывает."""
+
+    RATE, RATE_WINDOW = 120, 60.0
+    BAD, BAD_WINDOW = 20, 600.0
+    MAX_IPS = 5000  # больше адресов — забываем всё (защита памяти от перебора адресов)
+
+    def __init__(self, clock=time.monotonic):
+        self.clock = clock
+        self._hits: dict[str, deque] = {}
+        self._bad: dict[str, deque] = {}
+
+    @staticmethod
+    def _trim(q: deque, now: float, window: float) -> None:
+        while q and now - q[0] >= window:
+            q.popleft()
+
+    def _queue(self, table: dict, ip: str) -> deque:
+        if ip not in table and len(table) >= self.MAX_IPS:
+            table.clear()
+        return table.setdefault(ip, deque())
+
+    def allow(self, ip: str) -> bool:
+        """Учесть запрос; False — слишком часто или слишком много неверных токенов с этого адреса."""
+        now = self.clock()
+        bad = self._bad.get(ip)
+        if bad is not None:
+            self._trim(bad, now, self.BAD_WINDOW)
+            if not bad:
+                del self._bad[ip]
+            elif len(bad) >= self.BAD:
+                return False
+        q = self._queue(self._hits, ip)
+        self._trim(q, now, self.RATE_WINDOW)
+        if len(q) >= self.RATE:
+            return False
+        q.append(now)
+        return True
+
+    def failed(self, ip: str) -> None:
+        """Неверный токен с этого адреса."""
+        self._queue(self._bad, ip).append(self.clock())
 
 
 def _error(status: int, text: str) -> web.Response:
@@ -61,13 +134,28 @@ def _bearer(request: web.Request) -> str | None:
 
 @web.middleware
 async def auth_middleware(request: web.Request, handler):
-    """Токен устройства → пользователь бота; его настройки (язык, модель) действуют на весь запрос."""
+    """Токен устройства → пользователь бота; его настройки (язык, модель) действуют на весь запрос.
+    Запросы через Funnel: выключатель API_FUNNEL_URL, лимиты по IP, токен из QR — только для обмена."""
+    public = is_public(request)
+    if public:
+        if not funnel_url_from_env():
+            return _error(403, "funnel disabled")
+        ip = client_ip(request)
+        limiter = request.app[LIMITER_KEY]
+        if not limiter.allow(ip):
+            logging.warning("api: Funnel — лимит запросов для %s", ip)
+            return _error(429, "too many requests")
     if request.path == "/api/v1/health":
         return await handler(request)
     tokens = request.app[TOKEN_KEY]
     token = _bearer(request)
     rec = tokens.check(token)
+    if rec is not None and public and "qr_until" in rec and not (
+            request.path == LINK_PATH and AppTokens.qr_valid(rec)):
+        rec = None  # токен из QR через интернет — только для обмена и недолго
     if rec is None:
+        if public:
+            limiter.failed(ip)
         return _error(401, "unauthorized")
     tokens.touch(token)
     request[RECORD_KEY] = rec
@@ -116,6 +204,7 @@ async def me(request: web.Request) -> web.Response:
     rec = request[RECORD_KEY]
     p = core.prefs.get(rec["user"])
     return web.json_response({"user": rec["user"], "device": rec["name"], "level": rec.get("level", "read"),
+                              "funnel": is_public(request),
                               "lang": p["lang"], "model": p["model"], "api": VERSION,
                               "push": bool(rec.get("fcm")) and push.fcm is not None,
                               "version": os.getenv("GIT_COMMIT", "unknown")})
@@ -283,6 +372,24 @@ async def register_push(request: web.Request) -> web.Response:
     return web.json_response({"ok": True, "enabled": push.fcm is not None})
 
 
+async def link(request: web.Request) -> web.Response:
+    """Приложение сразу после сканирования меняет токен из QR на постоянный: токен из QR перестаёт работать,
+    а сообщение с QR в чате удаляется сразу (не ждёт 5 минут). Уже постоянный токен возвращается как есть."""
+    result = request.app[TOKEN_KEY].link(_bearer(request))
+    if result is None:
+        return _error(401, "unauthorized")
+    token, _rec, msg = result
+    bot = request.app.get(BOT_KEY)
+    if msg and bot is not None:
+        chat_id, message_id = msg
+        try:
+            await bot.delete_message(chat_id=chat_id, message_id=message_id)
+        except Exception:
+            logging.warning("api: QR %s:%s не удалось удалить", chat_id, message_id)
+        core.app_qr.done(chat_id, message_id)
+    return web.json_response({"ok": True, "token": token})
+
+
 async def logout(request: web.Request) -> web.Response:
     """Телефон отключается сам (кнопка в приложении): токен отзывается, как /app revoke. Можно с любым уровнем.
     Последний телефон чата — лента больше не нужна. В чат — дубль «📱 Из приложения»."""
@@ -440,6 +547,7 @@ def build_app(tokens, bot=None) -> web.Application:
     app = web.Application(middlewares=[auth_middleware], client_max_size=64 * 1024)
     app[TOKEN_KEY] = tokens
     app[BOT_KEY] = bot
+    app[LIMITER_KEY] = Limiter()
     app.router.add_get("/api/v1/health", health)
     app.router.add_get("/api/v1/me", me)
     app.router.add_get("/api/v1/places", places)
@@ -453,6 +561,7 @@ def build_app(tokens, bot=None) -> web.Application:
     app.router.add_get("/api/v1/feed", feed)
     app.router.add_post("/api/v1/push", register_push)
     app.router.add_post("/api/v1/logout", logout)
+    app.router.add_post(LINK_PATH, link)
     app.router.add_post("/api/v1/places", place_add)
     app.router.add_post("/api/v1/places/rename", place_rename)
     app.router.add_post("/api/v1/places/delete", place_delete)

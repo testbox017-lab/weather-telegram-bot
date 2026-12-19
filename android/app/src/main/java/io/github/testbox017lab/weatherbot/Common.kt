@@ -29,9 +29,11 @@ import androidx.compose.ui.unit.dp
 import android.content.res.Resources
 import java.io.IOException
 
-/** Понятный текст ошибки: телефон не узнан / нет связи (Tailscale) / прочее. */
+/** Понятный текст ошибки: телефон не узнан / лимит Funnel / Funnel выключен / нет связи / прочее. */
 fun errorText(res: Resources, e: Throwable): String = when {
     e is ApiException && e.code == 401 -> res.getString(R.string.err_unauthorized)
+    e is ApiException && e.code == 429 -> res.getString(R.string.err_too_many)
+    e is ApiException && e.code == 403 && e.message == "funnel disabled" -> res.getString(R.string.err_funnel_off)
     e is IOException -> res.getString(R.string.err_network)
     else -> res.getString(R.string.err_other, e.message ?: e.javaClass.simpleName)
 }

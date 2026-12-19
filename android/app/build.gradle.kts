@@ -3,11 +3,29 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+import com.android.build.api.variant.BuildConfigField
+import groovy.json.JsonSlurper
+
 // Push через Firebase: google-services.json кладёт CI из секрета GOOGLE_SERVICES_JSON (в git его нет).
-// Без файла приложение собирается и работает, только без push.
-if (file("google-services.json").exists()) {
-    apply(plugin = "com.google.gms.google-services")
-}
+// Плагин google-services не подключаем: он роняет сборку, если в файле нет клиента для пакета (а у нас их
+// четыре: обычное, .funnel и их .debug). Ключи Firebase для своего пакета каждая сборка берёт сама
+// (BuildConfig.FB_*), приложение запускает Firebase вручную (App.kt). Нет клиента — эта сборка без push.
+val firebaseClients: Map<String, Map<String, String>> = file("google-services.json").takeIf { it.exists() }?.let { f ->
+    @Suppress("UNCHECKED_CAST")
+    val root = JsonSlurper().parse(f) as Map<String, Any?>
+    val project = root["project_info"] as Map<String, Any?>
+    (root["client"] as List<Map<String, Any?>>).associate { c ->
+        val info = c["client_info"] as Map<String, Any?>
+        val pkg = (info["android_client_info"] as Map<String, Any?>)["package_name"] as String
+        val key = ((c["api_key"] as List<Map<String, Any?>>?)?.firstOrNull()?.get("current_key") as String?).orEmpty()
+        pkg to mapOf(
+            "FB_APP_ID" to info["mobilesdk_app_id"] as String,
+            "FB_API_KEY" to key,
+            "FB_PROJECT_ID" to project["project_id"] as String,
+            "FB_SENDER_ID" to project["project_number"] as String,
+        )
+    }
+} ?: emptyMap()
 
 // Версия приложения: в CI передаётся -PappVersion=1.2.3 (из тега app-v1.2.3), локально — 0.0.1.
 val appVersion = (findProperty("appVersion") as String?)?.takeIf { it.matches(Regex("""\d+\.\d+\.\d+""")) } ?: "0.0.1"
@@ -53,6 +71,23 @@ android {
         }
     }
 
+    // Две сборки одного кода: обычная (через Tailscale на телефоне) и «Погода · Funnel» (без Tailscale, через
+    // публичный https-адрес Tailscale Funnel). Разные пакеты — ставятся рядом и не мешают друг другу;
+    // у Funnel своё имя, цвет значка (src/funnel/res) и свои выпуски funnel-vX.Y.Z.
+    flavorDimensions += "access"
+    productFlavors {
+        create("tailnet") {
+            dimension = "access"
+            isDefault = true
+            buildConfigField("boolean", "FUNNEL", "false")
+        }
+        create("funnel") {
+            dimension = "access"
+            applicationIdSuffix = ".funnel"
+            buildConfigField("boolean", "FUNNEL", "true")
+        }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
@@ -67,6 +102,21 @@ android {
         abortOnError = true
         checkReleaseBuilds = false
         error += "NewApi"   // всё новее Android 13 — только с проверкой версии
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val pkg = "io.github.testbox017lab.weatherbot" +
+            (if (variant.flavorName == "funnel") ".funnel" else "") +
+            (if (variant.buildType == "debug") ".debug" else "")
+        val fb = firebaseClients[pkg].orEmpty()
+        if (firebaseClients.isNotEmpty() && fb.isEmpty()) {
+            logger.warn("google-services.json: нет клиента для $pkg — сборка ${variant.name} без push")
+        }
+        for (name in listOf("FB_APP_ID", "FB_API_KEY", "FB_PROJECT_ID", "FB_SENDER_ID")) {
+            variant.buildConfigFields?.put(name, BuildConfigField("String", "\"${fb[name].orEmpty()}\"", null))
+        }
     }
 }
 

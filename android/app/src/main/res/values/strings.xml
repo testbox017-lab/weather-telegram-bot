@@ -140,4 +140,7 @@
     <string name="settings_android_notifications">Звук и вид уведомлений (настройки Android)</string>
     <string name="widget_refresh">Обновить</string>
     <string name="widget_refresh_icon" translatable="false">🔄</string>
+    <string name="err_too_many">Слишком много запросов. Подождите пару минут и повторите.</string>
+    <string name="err_funnel_off">Доступ через интернет (Funnel) в боте выключен.</string>
+    <string name="connect_no_funnel">В этом QR-коде нет адреса Funnel: в боте не включён доступ через интернет (API_FUNNEL_URL).</string>
 </resources>

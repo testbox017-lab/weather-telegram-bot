@@ -72,6 +72,18 @@ Telegram-бот @MyWeatherOpenMeteobot на Python 3 + aiogram 3. Погода �
   неточный AlarmManager); в настройках — общий выключатель push (выкл. — боту уходит `token: null`) и выбор видов.
   Виджет `WeatherWidget` (RemoteViews, `updatePeriodMillis` 30 мин + кнопка 🔄, `GET /api/v1/widget` —
   первое из «Моих мест», иначе последнее; без связи — последняя удачная сводка).
+  **Две сборки (product flavors)**: `tailnet` (обычное, выпуски `app-v*`, «Latest») и `funnel` — «Погода · Funnel»
+  (пакет `.funnel`, зелёный значок и тексты в `src/funnel/res`, `BuildConfig.FUNNEL`, только https) для телефонов без
+  Tailscale: ходит на `API_FUNNEL_URL` через Tailscale Funnel, ставится рядом с обычным. Выпуски `funnel-vX.Y.Z`
+  (своя нумерация, `--latest=false`) + постоянный prerelease `funnel-latest` (`weather-funnel.apk`, `funnel-version.txt`
+  — по нему приложение проверяет обновления). Плагина google-services нет: `build.gradle.kts` сам берёт из
+  `google-services.json` ключи клиента своего пакета в `BuildConfig.FB_*`, Firebase запускается в `App.kt`; нет
+  клиента `.funnel` в секрете — Funnel без push (предупреждение в CI). Задачи: `assembleDebug lintTailnetDebug
+  lintFunnelDebug testTailnetDebugUnitTest testFunnelDebugUnitTest`. Один QR для обоих: `url` (tailnet) и `f` (Funnel);
+  приложение сразу меняет токен из QR на постоянный (`POST /api/v1/link`), бот тут же удаляет сообщение с QR.
+  Бот: запрос с заголовком `Tailscale-Funnel-Request` (его ставит tailscaled) — публичный: без `API_FUNNEL_URL` 403,
+  лимиты по IP из `X-Forwarded-For` (`api.Limiter`, 120/мин, 20 неверных токенов/10 мин → 429), токен из QR — только
+  `/link` и 10 мин (`apptokens.QR_LINK_TTL`); через tailnet старые приложения работают как раньше.
   Правки только в `android/` бота не передеплоивают. Обновление в приложении: HEAD `github.com/…/releases/latest`
   (не api.github.com — лимит 60/ч). Локально: `cd android && ./gradlew assembleDebug lintDebug testDebugUnitTest`
   (нужен Android SDK; облачному контейнеру — доступ к dl.google.com, Maven Central иногда отвечает 429 — повторить).

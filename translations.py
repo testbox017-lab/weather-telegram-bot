@@ -1448,6 +1448,12 @@ T.update({
     "Адрес API не задан (API_PUBLIC_URL в .env) — приложение попросит ввести его вручную.": (
         "Адресу API не задано (API_PUBLIC_URL у .env) — застосунок попросить ввести її вручну.",
         "The API address is not set (API_PUBLIC_URL in .env) — the app will ask you to enter it."),
+    "Код подходит обоим приложениям: обычному (через Tailscale) и «Погода · Funnel» (без Tailscale). "
+    "Для второго телефона или второго приложения — другое имя: /app add <i>имя</i>": (
+        "Код підходить обом застосункам: звичайному (через Tailscale) і «Погода · Funnel» (без Tailscale). "
+        "Для другого телефона чи другого застосунку — інше ім'я: /app add <i>ім'я</i>",
+        "The code works for both apps: the regular one (via Tailscale) and “Weather · Funnel” (no Tailscale). "
+        "For a second phone or the second app use another name: /app add <i>name</i>"),
     "⚠️ API сейчас выключен: в .env нет API_PORT.": (
         "⚠️ API зараз вимкнено: у .env немає API_PORT.",
         "⚠️ The API is off right now: there is no API_PORT in .env."),

@@ -25,7 +25,7 @@ import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.launch
 
-/** Первый запуск: QR-код из /app add → проверка через /api/v1/me → сохранить. */
+/** Первый запуск: QR-код из /app add → обмен токена на постоянный (/link) → проверка через /api/v1/me → сохранить. */
 @Composable
 fun ConnectScreen(onConnected: (Connection) -> Unit) {
     val res = LocalResources.current
@@ -38,15 +38,20 @@ fun ConnectScreen(onConnected: (Connection) -> Unit) {
         val text = result.contents ?: return@rememberLauncherForActivityResult
         val c = Connection.fromQr(text)
         if (c == null) {
-            error = res.getString(R.string.connect_bad_qr)
+            error = res.getString(
+                if (BuildConfig.FUNNEL && Connection.qrWithoutFunnel(text)) R.string.connect_no_funnel
+                else R.string.connect_bad_qr
+            )
             return@rememberLauncherForActivityResult
         }
         busy = true
         error = null
         scope.launch {
             try {
-                Api(c).me()
-                onConnected(c)
+                // токен из QR — сразу на постоянный, QR в чате удаляется; удачный обмен уже проверил связь
+                val linked = Api(c).link()
+                if (linked.token == c.token) Api(c).me()   // старый бот без /link — проверяем как раньше
+                onConnected(linked)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {

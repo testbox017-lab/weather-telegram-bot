@@ -59,16 +59,26 @@ fun parseFeed(o: JSONObject): Feed = Feed(
     o.optBoolean("more"),
 )
 
-/** Данные из QR-кода команды /app add: {"v":1,"url":"http://…:8085","token":"…"}. */
+/**
+ * Данные из QR-кода команды /app add: {"v":1,"url":"http://…:8085","f":"https://….ts.net","token":"…"}.
+ * url — адрес в Tailscale (обычное приложение), f — адрес через Funnel (только https; «Погода · Funnel»).
+ */
 data class Connection(val url: String, val token: String) {
     companion object {
-        fun fromQr(text: String): Connection? = runCatching {
+        fun fromQr(text: String, funnel: Boolean = BuildConfig.FUNNEL): Connection? = runCatching {
             val o = JSONObject(text)
-            val url = o.getString("url").trimEnd('/')
+            val url = o.optString(if (funnel) "f" else "url").trimEnd('/')
             val token = o.getString("token")
-            if (o.optInt("v") != 1 || token.isBlank() || !(url.startsWith("http://") || url.startsWith("https://"))) null
+            val okUrl = url.startsWith("https://") || (!funnel && url.startsWith("http://"))
+            if (o.optInt("v") != 1 || token.isBlank() || !okUrl) null
             else Connection(url, token)
         }.getOrNull()
+
+        /** QR из бота, но без адреса Funnel: в боте не задан API_FUNNEL_URL. */
+        fun qrWithoutFunnel(text: String): Boolean = runCatching {
+            val o = JSONObject(text)
+            o.optInt("v") == 1 && o.optString("token").isNotBlank() && o.optString("f").isBlank()
+        }.getOrDefault(false)
     }
 }
 
@@ -164,6 +174,15 @@ class Api(private val conn: Connection) {
     suspend fun widgetRaw(): JSONObject = get("widget")
 
     /** Отключить этот телефон в боте (как /app revoke): токен перестаёт действовать. */
+    /** Обменять токен из QR на постоянный (POST /api/v1/link): токен из QR перестаёт работать, а сообщение с QR
+     *  бот сразу удаляет. Старый бот без /link (404) — оставляем токен как есть. */
+    suspend fun link(): Connection = try {
+        val token = request("link", JSONObject()).optString("token")
+        if (token.isBlank()) conn else conn.copy(token = token)
+    } catch (e: ApiException) {
+        if (e.code == 404) conn else throw e
+    }
+
     suspend fun logout() {
         request("logout", JSONObject())
     }
