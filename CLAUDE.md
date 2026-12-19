@@ -152,6 +152,10 @@ Enter отправляет только «/cmd» (автодополнение �
   `/opt/weather-bot/docker-compose.override.yml` (не в git — `git pull` при деплое его не трогает); в tailnet его отдаёт
   `tailscale serve --bg --tcp=8085 tcp://127.0.0.1:8085`. Tailscale на сервере стоял и раньше: там же `serve` 8081 для
   чужого alerts_bot — не трогать, имя хоста не менять. Закрыть доступ: `sudo tailscale serve --tcp=8085 off`.
+- **Funnel для «Погода · Funnel»** (с 19.12.2026, с согласия Дмитрия): `tailscale funnel --bg --https=8443 --set-path=/api/v1
+  http://127.0.0.1:8085/api/v1`, в `.env` `API_FUNNEL_URL=https://vps-e1465a4c.taile8bb5f.ts.net:8443` (копия
+  `.env.bak-20261219-1510`). **Порт 443 `/api/v1` занят Funnel чужого бота «Тревоги» (8081) — не трогать.**
+  Выключить: `sudo tailscale funnel --https=8443 off` (+ убрать `API_FUNNEL_URL`, `docker compose up -d`).
 - `unattended-upgrades` с авто-перезагрузкой в 02:00 UTC; бот поднимается сам.
 - Любые изменения на сервере (`.env`, cron, ssh) — только с явного согласия Дмитрия.
 
