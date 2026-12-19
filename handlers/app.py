@@ -3,7 +3,8 @@
 Телефон привязан к тому чату, где сделали /app add: видит его места, рассылки, предупреждения и настройки.
 У каждого члена семьи — свой /app add в своей личке с ботом.
 
-/app add <имя> — бот присылает QR-код с адресом API и токеном; приложение сканирует его один раз
+/app add <имя> — бот присылает QR-код с адресом API и токеном (и то же ссылкой weatherbot://link — для этого же
+телефона: скопировать или открыть); приложение сканирует его один раз
 и сразу меняет токен на постоянный (POST /api/v1/link) — тогда сообщение с QR удаляется сразу.
 Сообщение с QR удаляется через QR_TTL секунд (очередь в базе — переживает перезапуск, apptokens.QrQueue),
 в базе остаётся только хеш токена (apptokens.py).
@@ -15,6 +16,7 @@ import logging
 import os
 from datetime import datetime, timedelta, timezone
 from html import escape
+from urllib.parse import urlencode
 
 from aiogram import Bot, Router
 from aiogram.filters import Command, CommandObject
@@ -37,6 +39,16 @@ def qr_payload(url: str | None, token: str, funnel: str | None = None) -> str:
     if funnel:
         data["f"] = funnel
     return json.dumps(data, separators=(",", ":"))
+
+
+LINK_SCHEME = "weatherbot://link"
+
+
+def link_url(url: str | None, token: str, funnel: str | None = None) -> str:
+    """То же, что в QR, ссылкой — для подключения с того же телефона, где открыт Telegram (камерой свой экран
+    не отсканировать): u — адрес в Tailscale, f — через Funnel, t — токен. Приложение берёт свой адрес."""
+    params = {k: v for k, v in (("u", url or ""), ("f", funnel or ""), ("t", token)) if v}
+    return LINK_SCHEME + "?" + urlencode(params)
 
 
 def qr_png(text: str) -> bytes:
@@ -154,6 +166,9 @@ async def add_device(m: Message, name: str) -> None:
     if funnel:
         lines.append(_("Код подходит обоим приложениям: обычному (через Tailscale) и «Погода · Funnel» (без Tailscale). "
                        "Для второго телефона или второго приложения — другое имя: /app add <i>имя</i>"))
+    lines.append(_("Этот же телефон? Нажмите на ссылку ниже — она скопируется, — и в приложении выберите "
+                   "«📋 Вставить ссылку». Или сохраните снимок экрана и выберите «🖼 QR из фото»."))
+    lines.append(f"<code>{escape(link_url(url, token, funnel))}</code>")
     if not url and not funnel:
         lines.append(_("Адрес API не задан (API_PUBLIC_URL в .env) — приложение попросит ввести его вручную."))
     if api.port_from_env() is None:

@@ -76,9 +76,34 @@ data class Connection(val url: String, val token: String) {
 
         /** QR из бота, но без адреса Funnel: в боте не задан API_FUNNEL_URL. */
         fun qrWithoutFunnel(text: String): Boolean = runCatching {
+            linkParams(text)?.let { return@runCatching it["t"].orEmpty().isNotBlank() && it["f"].isNullOrBlank() }
             val o = JSONObject(text)
             o.optInt("v") == 1 && o.optString("token").isNotBlank() && o.optString("f").isBlank()
         }.getOrDefault(false)
+
+        private val LINK = Regex("""weatherbot://link\?[A-Za-z0-9%._~&=+\-]+""")
+
+        /** Параметры ссылки weatherbot://link?u=…&f=…&t=… из любого текста (могут скопировать всё сообщение). */
+        fun linkParams(text: String): Map<String, String>? {
+            val m = LINK.find(text.replace("&amp;", "&")) ?: return null
+            return m.value.substringAfter('?').split('&').mapNotNull { kv ->
+                val (k, v) = kv.split('=', limit = 2).takeIf { it.size == 2 } ?: return@mapNotNull null
+                k to java.net.URLDecoder.decode(v, "UTF-8")
+            }.toMap()
+        }
+
+        /** Ссылка из бота (под QR) → подключение: тот же выбор адреса, что у QR. */
+        fun fromLink(text: String, funnel: Boolean = BuildConfig.FUNNEL): Connection? {
+            val p = linkParams(text) ?: return null
+            val url = p[if (funnel) "f" else "u"].orEmpty().trimEnd('/')
+            val token = p["t"].orEmpty()
+            val okUrl = url.startsWith("https://") || (!funnel && url.startsWith("http://"))
+            return if (token.isBlank() || !okUrl) null else Connection(url, token)
+        }
+
+        /** QR-код (JSON) или ссылка из бота — что угодно, чем бот выдаёт подключение. */
+        fun parse(text: String, funnel: Boolean = BuildConfig.FUNNEL): Connection? =
+            fromQr(text.trim(), funnel) ?: fromLink(text, funnel)
     }
 }
 

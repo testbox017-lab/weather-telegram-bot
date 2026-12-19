@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 from datetime import date, datetime, timedelta, timezone
+from html import escape
 from types import SimpleNamespace
 
 import pytest
@@ -296,7 +297,8 @@ async def test_app_add_sends_qr_with_token(owner, monkeypatch):
     assert data["url"] == "https://vps.tail1234.ts.net" and owner.check(data["token"])["name"] == "Pixel 8"
     caption = m.photos[0][1]
     assert "5" in caption and "API_PORT" not in caption and "API_PUBLIC_URL" not in caption
-    assert data["token"] not in caption
+    # та же ссылка для этого же телефона — моноширинным текстом (нажатие копирует)
+    assert f"<code>{escape(app_router.link_url(data['url'], data['token']))}</code>" in caption
     # удаление QR поставлено в очередь в базе: срок — через 5 минут
     soon = datetime.now(timezone.utc) + timedelta(seconds=app_router.QR_TTL)
     assert core.app_qr.due(soon - timedelta(seconds=30)) == []
@@ -770,3 +772,29 @@ async def test_app_add_qr_has_funnel_address_and_message_id(owner, monkeypatch):
 
 def test_qr_payload_without_funnel_keeps_old_format():
     assert json.loads(app_router.qr_payload("http://x", "t")) == {"v": 1, "url": "http://x", "token": "t"}
+
+
+def test_link_url_has_both_addresses():
+    from urllib.parse import parse_qs, urlsplit
+    link = app_router.link_url("http://vps.t.ts.net:8085", "tok-_1", "https://vps.t.ts.net")
+    parts = urlsplit(link)
+    assert link.startswith("weatherbot://link?")
+    assert parse_qs(parts.query) == {"u": ["http://vps.t.ts.net:8085"], "f": ["https://vps.t.ts.net"], "t": ["tok-_1"]}
+    assert "f=" not in app_router.link_url("http://x", "t")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("lang", ["ru", "uk", "en"])
+async def test_app_add_caption_fits_telegram_limit(owner, monkeypatch, lang):
+    from i18n import use
+    monkeypatch.setenv("API_PUBLIC_URL", "http://vps-e1465a4c.taile8bb5f.ts.net:8085")
+    monkeypatch.setenv("API_FUNNEL_URL", "https://vps-e1465a4c.taile8bb5f.ts.net")
+    monkeypatch.setattr(app_router, "qr_png", lambda text: b"png")
+    use(lang)
+    try:
+        m = FakeMessage(UID)
+        await app_router.app_cmd(m, cmd("add Pixel"))
+    finally:
+        use("ru")
+    caption = m.photos[0][1]
+    assert len(caption) <= 1024 and "weatherbot://link?" in caption and "&amp;" in caption

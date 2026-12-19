@@ -41,6 +41,29 @@ class LogicTest {
     }
 
     @Test
+    fun linkFromBotForBothApps() {
+        val link = "weatherbot://link?u=http%3A%2F%2Fvps.t.ts.net%3A8085&f=https%3A%2F%2Fvps.t.ts.net&t=tok-_1"
+        assertEquals(Connection("http://vps.t.ts.net:8085", "tok-_1"), Connection.parse(link, funnel = false))
+        assertEquals(Connection("https://vps.t.ts.net", "tok-_1"), Connection.parse(link, funnel = true))
+        // скопировали всё сообщение бота (в HTML-виде &amp;) — ссылка всё равно находится
+        val message = "📱 Отсканируйте код…\n" + link.replace("&", "&amp;") + "\nещё текст"
+        assertEquals(Connection("https://vps.t.ts.net", "tok-_1"), Connection.parse(message, funnel = true))
+        // QR-код тоже идёт через parse
+        assertEquals(Connection("http://a.ts.net:1", "t"),
+            Connection.parse("""{"v":1,"url":"http://a.ts.net:1","token":"t"}""", funnel = false))
+    }
+
+    @Test
+    fun linkWithoutFunnelOrToken() {
+        val noFunnel = "weatherbot://link?u=http%3A%2F%2Fvps.t.ts.net%3A8085&t=abc"
+        assertNull(Connection.parse(noFunnel, funnel = true))
+        assertTrue(Connection.qrWithoutFunnel(noFunnel))
+        assertNull(Connection.parse("weatherbot://link?u=http%3A%2F%2Fx", funnel = false))
+        assertNull(Connection.parse("просто текст", funnel = false))
+        assertNull(Connection.linkParams("https://example.com/link?t=1"))
+    }
+
+    @Test
     fun versionsCompareByNumbers() {
         assertTrue(Updater.isNewer("1.0.10", "1.0.9"))
         assertTrue(Updater.isNewer("1.1.0", "1.0.99"))

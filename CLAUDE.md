@@ -81,6 +81,9 @@ Telegram-бот @MyWeatherOpenMeteobot на Python 3 + aiogram 3. Погода �
   клиента `.funnel` в секрете — Funnel без push (предупреждение в CI). Задачи: `assembleDebug lintTailnetDebug
   lintFunnelDebug testTailnetDebugUnitTest testFunnelDebugUnitTest`. Один QR для обоих: `url` (tailnet) и `f` (Funnel);
   приложение сразу меняет токен из QR на постоянный (`POST /api/v1/link`), бот тут же удаляет сообщение с QR.
+  Для того же телефона под QR — ссылка `<code>weatherbot://link?u=…&f=…&t=…</code>` (`handlers/app.link_url`): в
+  приложении «📋 Вставить ссылку» (буфер обмена), «🖼 QR из фото» (Photo Picker + zxing core, `QrImage.kt`) и
+  intent-filter `weatherbot://link`; всё через `connect(raw)` → `Connection.parse` в `ConnectScreen.kt`.
   Бот: запрос с заголовком `Tailscale-Funnel-Request` (его ставит tailscaled) — публичный: без `API_FUNNEL_URL` 403,
   лимиты по IP из `X-Forwarded-For` (`api.Limiter`, 120/мин, 20 неверных токенов/10 мин → 429), токен из QR — только
   `/link` и 10 мин (`apptokens.QR_LINK_TTL`); через tailnet старые приложения работают как раньше.
