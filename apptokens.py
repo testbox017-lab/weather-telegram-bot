@@ -21,6 +21,7 @@ DEVICE_LIMIT = 10
 PUSH_TOKEN_LIMIT = 4096
 FEED_LIMIT = 300  # сообщений в ленте приложения на чат
 QR_KEY = re.compile(r"-?\d+:\d+")
+LINK_REPEAT_TTL = 60  # повтор обмена с того же адреса (ответ потерялся в сети) отдаёт тот же постоянный токен
 QR_LINK_TTL = 600  # токен из QR через Funnel годится только для обмена (POST /link) и только 10 минут
 
 
@@ -35,6 +36,7 @@ class AppTokens:
         self.path = Path(path)
         self._kv = db.KV(self.path)
         self._data: dict[str, dict] = {}
+        self._linked: dict[str, tuple[float, str, str]] = {}  # хеш токена из QR → (до, IP, новый); только в памяти
         try:
             self._data = {k: v for k, v in self._kv.load().items()
                           if isinstance(v, dict) and {"user", "name"} <= v.keys()}
@@ -89,7 +91,7 @@ class AppTokens:
             rec["qr_msg"] = [chat_id, message_id]
             self._save()
 
-    def link(self, token: str | None) -> "tuple[str, dict, list | None] | None":  # list занято методом
+    def link(self, token: str | None, ip: str = "") -> "tuple[str, dict, list | None] | None":  # list занято методом
         """Обменять токен из QR на постоянный: прежний перестаёт работать. Возвращает (новый токен, запись,
         [чат, сообщение с QR] или None). Уже постоянный токен возвращается как есть. None — токен неизвестен."""
         rec = self.check(token)
@@ -103,7 +105,27 @@ class AppTokens:
         self._data.pop(digest(token), None)
         self._data[digest(new)] = rec
         self._save()
+        now = time.monotonic()
+        self._linked = {k: v for k, v in self._linked.items() if v[0] > now}
+        self._linked[digest(token)] = (now + LINK_REPEAT_TTL, ip, new)
         return new, rec, msg
+
+    def linked(self, token: str | None, ip: str = "") -> str | None:
+        """Повтор обмена: телефон не получил ответ и прислал тот же токен из QR ещё раз. LINK_REPEAT_TTL секунд
+        и только с того же адреса — тот же постоянный токен (если его ещё не отозвали), иначе None."""
+        until, addr, new = self._linked.get(digest(token), (0.0, "", "")) if token else (0.0, "", "")
+        return new if new and addr == ip and time.monotonic() < until and self.check(new) else None
+
+    def bind(self, token: str, via: str) -> str:
+        """Запомнить путь первого запроса: "net" — прямо по Tailscale, "web" — https через tailscaled (Funnel).
+        Возвращает запомненный: токен обычного приложения ("net") через интернет не принимаем (api.py)."""
+        rec = self._data.get(digest(token))
+        if rec is None:
+            return via
+        if rec.get("via") not in ("net", "web"):
+            rec["via"] = via
+            self._save()
+        return rec["via"]
 
     def check(self, token: str | None) -> dict | None:
         """Запись устройства по токену или None. Сравнение хешей — за постоянное время."""

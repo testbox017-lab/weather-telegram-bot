@@ -50,7 +50,7 @@ Telegram-бот @MyWeatherOpenMeteobot на Python 3 + aiogram 3. Погода �
   `push.py` (push в приложение через FCM HTTP v1, JWT сервисного аккаунта подписывается `cryptography`; выключено без
   `FCM_CREDENTIALS`. **Всё, что бот шлёт сам, — через `push.send(bot, uid, text, kind, key)`** (Telegram + push на
   телефоны этого чата): виды `alert`/`sub`/`trip`/`report`/`backup`/`action`/`test`, ночью 23–7 по Киеву — без звука;
-  полная рассылка с графиками идёт в push краткой сводкой; FCM-токен телефона — `POST /api/v1/push`, хранится в записи
+  полная рассылка с графиками идёт в push краткой сводкой; текст push режется по байтам (`push.PUSH_BYTES`, FCM — до 4096 байт); FCM-токен телефона — `POST /api/v1/push`, хранится в записи
   устройства `fcm`; «UNREGISTERED» от FCM — токен удаляется; `/app test` — пробный push только на телефоны этого чата; каждое такое сообщение ещё и пишется в ленту приложения
   `core.app_feed` (`apptokens.AppFeed`, хранилище `app_feed`, до 300 на чат, только если подключён телефон;
   `GET /api/v1/feed?before=`), push несёт номер в ленте и место (`place=`) — нажатие открывает погоду там),
@@ -67,11 +67,15 @@ Telegram-бот @MyWeatherOpenMeteobot на Python 3 + aiogram 3. Погода �
   в main — release-APK (R8, ~2,5 МБ, подпись из секретов `ANDROID_KEYSTORE_BASE64/_PASSWORD`, `ANDROID_KEY_ALIAS/_PASSWORD`)
   и выпуск `app-vX.Y.Z` (patch+1 от последнего тега) с `weather-app-X.Y.Z.apk` и `.sha256`. Ручной тег `app-vX.Y.Z` тоже собирает.
   Push: `google-services.json` пишется в CI из секрета `GOOGLE_SERVICES_JSON` (в git нет; без него PR-сборка идёт
-  без push, а выпуск падает), каналы уведомлений по видам + «ночью без звука», вкладка «Сообщения» (лента с фильтром), нажатие на push открывает
+  без push, а выпуск падает), каналы уведомлений по видам (ночью — `setSilent`, отдельного тихого канала нет), группы по виду, вкладка «Сообщения» (лента с фильтром, новые снизу), нажатие на push открывает
   погоду места (если есть) или текст; у предупреждений кнопки «Погода» и «Отложить на час» (`SnoozeReceiver`,
   неточный AlarmManager); в настройках — общий выключатель push (выкл. — боту уходит `token: null`) и выбор видов.
   Виджет `WeatherWidget` (RemoteViews, `updatePeriodMillis` 30 мин + кнопка 🔄, `GET /api/v1/widget` —
   первое из «Моих мест», иначе последнее; без связи — последняя удачная сводка).
+  Сеть — OkHttp (`Http.kt`): `enqueue` + отмена, срок на каждый запрос (20 с, графики 60), POST сам не повторяется.
+  401 от бота → `Live.rejected` → экран подключения с причиной (`Store.reject`), запросов больше нет. `Loader` (`Common.kt`):
+  строка «Обновлено в …», данные старше минуты перечитываются при возврате и по push, при сбое остаются прежние.
+  Новая версия — карточка раз в сутки при открытии (`Updater.dailyCheck`). Поворот/тема не пересоздают экран (`configChanges`).
   **Две сборки (product flavors)**: `tailnet` (обычное, выпуски `app-v*`, «Latest») и `funnel` — «Погода · Funnel»
   (пакет `.funnel`, зелёный значок и тексты в `src/funnel/res`, `BuildConfig.FUNNEL`, только https) для телефонов без
   Tailscale: ходит на `API_FUNNEL_URL` через Tailscale Funnel, ставится рядом с обычным. Выпуски `funnel-vX.Y.Z`
@@ -85,7 +89,9 @@ Telegram-бот @MyWeatherOpenMeteobot на Python 3 + aiogram 3. Погода �
   приложении «📋 Вставить ссылку» (буфер обмена), «🖼 QR из фото» (Photo Picker + zxing core, `QrImage.kt`) и
   intent-filter `weatherbot://link`; всё через `connect(raw)` → `Connection.parse` в `ConnectScreen.kt`.
   Бот: запрос с заголовком `Tailscale-Funnel-Request` (его ставит tailscaled) — публичный: без `API_FUNNEL_URL` 403,
-  лимиты по IP из `X-Forwarded-For` (`api.Limiter`, 120/мин, 20 неверных токенов/10 мин → 429), токен из QR — только
+  лимиты по IP из `X-Forwarded-For` (`api.Limiter`, 120/мин, 20 неверных токенов/10 мин → 429, верный токен проходит и
+  с такого IP), токен обычного приложения (`via: net` — путь первого запроса) через Funnel — 401, `API_FUNNEL_ACTIONS=0` —
+  из интернета только просмотр, повтор `/link` 60 с с того же IP отдаёт тот же токен, токен из QR — только
   `/link` и 10 мин (`apptokens.QR_LINK_TTL`); через tailnet старые приложения работают как раньше.
   Правки только в `android/` бота не передеплоивают. Обновление в приложении: HEAD `github.com/…/releases/latest`
   (не api.github.com — лимит 60/ч). Локально: `cd android && ./gradlew assembleDebug lintDebug testDebugUnitTest`

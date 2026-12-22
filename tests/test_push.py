@@ -278,3 +278,14 @@ async def test_revoking_last_phone_clears_feed(tokens):
     assert core.app_feed.list(UID)  # второй телефон ещё подключён
     await app_router.app_cmd(m, cmd("revoke Tablet"))
     assert core.app_feed.list(UID) == []
+
+
+@pytest.mark.asyncio
+async def test_long_cyrillic_push_fits_fcm_limit(tokens, fcm):
+    tokens.set_push(tokens.issue(UID, "Pixel"), "fcm-1")
+    text = "🌧 " + "Дождь и ветер. " * 400
+    assert await push.deliver(UID, "sub", text, extra={"id": "1", "name": "Бахмач"}) == 1
+    data = fcm.sent[0][1]
+    size = sum(len((k + v).encode("utf-8")) for k, v in data.items())
+    assert 3700 < size <= push.PUSH_BYTES and data["body"].endswith("…") and "\ufffd" not in data["body"]
+    assert push.clip("привет", 12) == "привет" and push.clip("привет", 11) == "прив…"

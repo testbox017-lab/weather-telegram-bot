@@ -1,12 +1,13 @@
 package io.github.testbox017lab.weatherbot
 
 import android.util.Base64
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
+import java.io.IOException
 import java.net.URLEncoder
 
 /** Ответ бота с кодом ошибки (401 — телефон не узнан, 400 — неверный запрос, 500 — ошибка в боте). */
@@ -16,7 +17,7 @@ data class Place(val name: String, val lat: Double, val lon: Double)
 
 data class Places(val saved: List<Place>, val recent: List<Place>, val last: Place?)
 
-data class Weather(val text: String, val charts: List<ByteArray>, val updated: String)
+data class Weather(val text: String, val charts: List<ByteArray>)
 
 data class Me(val device: String, val level: String, val lang: String, val botVersion: String, val push: Boolean)
 
@@ -69,8 +70,7 @@ data class Connection(val url: String, val token: String) {
             val o = JSONObject(text)
             val url = o.optString(if (funnel) "f" else "url").trimEnd('/')
             val token = o.getString("token")
-            val okUrl = url.startsWith("https://") || (!funnel && url.startsWith("http://"))
-            if (o.optInt("v") != 1 || token.isBlank() || !okUrl) null
+            if (o.optInt("v") != 1 || token.isBlank() || !validUrl(url, funnel)) null
             else Connection(url, token)
         }.getOrNull()
 
@@ -80,6 +80,10 @@ data class Connection(val url: String, val token: String) {
             val o = JSONObject(text)
             o.optInt("v") == 1 && o.optString("token").isNotBlank() && o.optString("f").isBlank()
         }.getOrDefault(false)
+
+        /** Funnel — только https; испорченный адрес (например, порт больше 65535) не принимаем. */
+        private fun validUrl(url: String, funnel: Boolean) =
+            url.toHttpUrlOrNull()?.let { it.isHttps || !funnel } ?: false
 
         private val LINK = Regex("""weatherbot://link\?[A-Za-z0-9%._~&=+\-]+""")
 
@@ -97,8 +101,7 @@ data class Connection(val url: String, val token: String) {
             val p = linkParams(text) ?: return null
             val url = p[if (funnel) "f" else "u"].orEmpty().trimEnd('/')
             val token = p["t"].orEmpty()
-            val okUrl = url.startsWith("https://") || (!funnel && url.startsWith("http://"))
-            return if (token.isBlank() || !okUrl) null else Connection(url, token)
+            return if (token.isBlank() || !validUrl(url, funnel)) null else Connection(url, token)
         }
 
         /** QR-код (JSON) или ссылка из бота — что угодно, чем бот выдаёт подключение. */
@@ -107,37 +110,33 @@ data class Connection(val url: String, val token: String) {
     }
 }
 
+private val JSON = "application/json; charset=utf-8".toMediaType()
+
+/** Сводка с графиками: первая норма для нового места считается несколько секунд. */
+private const val CHARTS_TIMEOUT = 60L
+
 /** Клиент HTTP API бота (api.py). Все пути — под /api/v1/, токен — в заголовке Authorization. */
 class Api(private val conn: Connection) {
 
-    private suspend fun get(path: String): JSONObject = request(path, null)
+    private suspend fun get(path: String, timeout: Long = 20): JSONObject = request(path, null, timeout)
 
     /** Изменение (только для телефона с /app full). Ответ бота: {"ok": true, "message": "…"}. */
     private suspend fun post(path: String, body: JSONObject): String = request(path, body).optString("message")
 
-    private suspend fun request(path: String, body: JSONObject?): JSONObject = withContext(Dispatchers.IO) {
-        val http = URL(conn.url + "/api/v1/" + path).openConnection() as HttpURLConnection
-        http.connectTimeout = 10_000
-        http.readTimeout = 60_000          // первая норма для нового места считается несколько секунд
-        http.setRequestProperty("Authorization", "Bearer " + conn.token)
-        http.setRequestProperty("Accept", "application/json")
-        if (body != null) {
-            http.requestMethod = "POST"
-            http.doOutput = true
-            http.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            http.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-        }
-        try {
-            val code = http.responseCode
-            val stream = if (code in 200..299) http.inputStream else http.errorStream
-            val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (code !in 200..299) {
-                val msg = runCatching { JSONObject(body).optString("error") }.getOrNull()
-                throw ApiException(code, msg?.ifBlank { null } ?: "HTTP $code")
+    /** [body] == null — GET. 401 — телефон отключён в боте: сообщаем приложению ([Live.rejected]). */
+    private suspend fun request(path: String, body: JSONObject?, timeout: Long = 20): JSONObject {
+        val request = Request.Builder().url(conn.url + "/api/v1/" + path)
+            .header("Authorization", "Bearer " + conn.token)
+            .header("Accept", "application/json")
+        if (body != null) request.post(body.toString().toRequestBody(JSON))
+        return Http.call(request.build(), timeout) { response ->
+            val text = response.body.string()
+            if (!response.isSuccessful) {
+                val msg = runCatching { JSONObject(text).optString("error") }.getOrNull()?.ifBlank { null }
+                if (response.code == 401 && msg == "unauthorized") Live.rejected.value = conn
+                throw ApiException(response.code, msg ?: "HTTP ${response.code}")
             }
-            JSONObject(body)
-        } finally {
-            http.disconnect()
+            JSONObject(text)
         }
     }
 
@@ -160,12 +159,12 @@ class Api(private val conn: Connection) {
     }
 
     suspend fun weather(p: Place, week: Boolean): Weather {
-        val o = get("weather?" + coords(p) + "&days=" + (if (week) 7 else 1))
+        val o = get("weather?" + coords(p) + "&days=" + (if (week) 7 else 1), CHARTS_TIMEOUT)
         val charts = o.optJSONArray("charts").strings().map { Base64.decode(it, Base64.DEFAULT) }
-        return Weather(o.optString("text"), charts, o.optString("updated"))
+        return Weather(o.optString("text"), charts)
     }
 
-    suspend fun table(p: Place): String = get("table?" + coords(p)).optString("text")
+    suspend fun table(p: Place): String = get("table?" + coords(p), CHARTS_TIMEOUT).optString("text")
 
     suspend fun alerts(): List<AlertPlace> = get("alerts").optJSONArray("alerts").objects().map { a ->
         val kinds = a.optJSONArray("kinds").objects().map {
@@ -198,16 +197,22 @@ class Api(private val conn: Connection) {
     /** Тот же ответ как JSON — виджет хранит последний удачный, чтобы показать его без связи. */
     suspend fun widgetRaw(): JSONObject = get("widget")
 
-    /** Отключить этот телефон в боте (как /app revoke): токен перестаёт действовать. */
     /** Обменять токен из QR на постоянный (POST /api/v1/link): токен из QR перестаёт работать, а сообщение с QR
-     *  бот сразу удаляет. Старый бот без /link (404) — оставляем токен как есть. */
+     *  бот сразу удаляет. Старый бот без /link (404) — оставляем токен как есть. Ответ потерялся — повторяем один
+     *  раз: бот минуту отдаёт на тот же токен из QR тот же постоянный. */
     suspend fun link(): Connection = try {
-        val token = request("link", JSONObject()).optString("token")
+        val answer = try {
+            request("link", JSONObject())
+        } catch (_: IOException) {
+            request("link", JSONObject())
+        }
+        val token = answer.optString("token")
         if (token.isBlank()) conn else conn.copy(token = token)
     } catch (e: ApiException) {
         if (e.code == 404) conn else throw e
     }
 
+    /** Отключить этот телефон в боте (как /app revoke): токен перестаёт действовать. */
     suspend fun logout() {
         request("logout", JSONObject())
     }

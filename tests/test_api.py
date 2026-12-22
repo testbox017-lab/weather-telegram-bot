@@ -1,5 +1,6 @@
 """API для Android-приложения (api.py), токены устройств (apptokens.py) и команда /app (handlers/app.py)."""
 import base64
+import asyncio
 import json
 import os
 import tempfile
@@ -401,8 +402,15 @@ async def full(stores):
     await c.close()
 
 
+async def settle():
+    """Дождаться фоновых сообщений в Telegram (api._background)."""
+    await asyncio.gather(*api._tasks)
+
+
 async def post(c, path, body):
-    return await c.post(path, json=body, headers=c.headers)
+    r = await c.post(path, json=body, headers=c.headers)
+    await settle()
+    return r
 
 
 PLACE = {"name": "Бахмач", "lat": 51.18, "lon": 32.83}
@@ -572,6 +580,7 @@ async def test_phone_logs_out_itself(stores):
         assert r.status == 200 and (await r.json())["ok"] is True
         assert stores.check(read_only) is None and [d["name"] for d in stores.list(UID)] == ["Tablet"]
         assert core.app_feed.list(UID)  # второй телефон ещё подключён — лента остаётся
+        await settle()
         assert bot.sent == [(UID, "📱 Из приложения: 📴 Устройство «Pixel» отключено")]
         assert (await c.get("/api/v1/places", headers={"Authorization": f"Bearer {read_only}"})).status == 401
         assert (await c.post("/api/v1/logout", headers={"Authorization": f"Bearer {other}"})).status == 200
@@ -675,6 +684,7 @@ async def test_qr_token_via_funnel_only_for_link(funnel, stores):
     body = await r.json()
     assert r.status == 200 and body["token"] != qr
     new = body["token"]
+    await settle()
     # токен из QR больше не работает нигде, постоянный — везде; QR удалён сразу и снят с очереди
     assert stores.check(qr) is None and stores.check(new)["name"] == "Pixel"
     assert "qr_until" not in stores.check(new) and "qr_msg" not in stores.check(new)
@@ -718,8 +728,9 @@ async def test_funnel_bad_tokens_block_only_that_ip(funnel, stores):
     token = stores.issue(UID, "Pixel")
     for _i in range(api.Limiter.BAD):
         assert (await funnel.get("/api/v1/me", headers=hdr("wrong"))).status == 401
-    # с этого адреса — 429 даже с верным токеном, с другого — работает
-    assert (await funnel.get("/api/v1/me", headers=hdr(token))).status == 429
+    # с этого адреса неверные токены — 429, а верный проходит (иначе старый телефон закрыл бы дорогу новому QR)
+    assert (await funnel.get("/api/v1/me", headers=hdr("wrong"))).status == 429
+    assert (await funnel.get("/api/v1/me", headers=hdr(token))).status == 200
     assert (await funnel.get("/api/v1/me", headers=hdr(token, ip="198.51.100.9"))).status == 200
     # через Tailscale лимитов нет
     assert (await funnel.get("/api/v1/me", headers=hdr(token, public=False))).status == 200
@@ -734,10 +745,11 @@ def test_limiter_rate_and_windows():
     now[0] += lim.RATE_WINDOW
     assert lim.allow("a")
     for _i in range(lim.BAD):
+        assert not lim.blocked("c")
         lim.failed("c")
-    assert not lim.allow("c")
+    assert lim.blocked("c")
     now[0] += lim.BAD_WINDOW
-    assert lim.allow("c") and "c" not in lim._bad
+    assert not lim.blocked("c") and "c" not in lim._bad
 
 
 def test_limiter_forgets_when_too_many_ips(monkeypatch):
@@ -798,3 +810,77 @@ async def test_app_add_caption_fits_telegram_limit(owner, monkeypatch, lang):
         use("ru")
     caption = m.photos[0][1]
     assert len(caption) <= 1024 and "weatherbot://link?" in caption and "&amp;" in caption
+
+
+@pytest.mark.asyncio
+async def test_link_repeat_returns_same_token_from_same_ip(funnel, stores, monkeypatch):
+    qr = stores.issue(UID, "Pixel", qr=True)
+    first = (await (await funnel.post("/api/v1/link", headers=hdr(qr))).json())["token"]
+    # ответ потерялся: тот же токен из QR с того же адреса — тот же постоянный токен, с другого — отказ
+    r = await funnel.post("/api/v1/link", headers=hdr(qr))
+    assert r.status == 200 and (await r.json())["token"] == first
+    assert (await funnel.post("/api/v1/link", headers=hdr(qr, ip="198.51.100.9"))).status == 401
+    assert (await funnel.get("/api/v1/places", headers=hdr(qr))).status == 401  # только обмен
+    assert len(stores.list(UID)) == 1
+    now = apptokens.time.monotonic()
+    monkeypatch.setattr(apptokens.time, "monotonic", lambda: now + apptokens.LINK_REPEAT_TTL + 1)
+    assert stores.linked(qr, "203.0.113.7") is None
+
+
+def test_link_repeat_after_revoke_is_refused(tmp_path):
+    t = AppTokens(tmp_path / "app_tokens.json")
+    qr = t.issue(UID, "P", qr=True)
+    new, _rec, _msg = t.link(qr, "1.1.1.1")
+    assert t.linked(qr, "1.1.1.1") == new
+    t.revoke(UID, "P")
+    assert t.linked(qr, "1.1.1.1") is None and t.linked(None) is None
+
+
+@pytest.mark.asyncio
+async def test_tailnet_token_is_refused_via_funnel(funnel, stores):
+    net = stores.issue(UID, "Pixel")
+    assert (await funnel.get("/api/v1/me", headers=hdr(net, public=False))).status == 200
+    assert stores.check(net)["via"] == "net"
+    assert (await funnel.get("/api/v1/me", headers=hdr(net))).status == 401
+    assert (await funnel.get("/api/v1/me", headers=hdr(net, public=False))).status == 200
+    # «Погода · Funnel» при включённом Tailscale: тот же https-адрес, но без заголовка Funnel
+    web_token = stores.issue(UID, "Phone")
+    inside = {**hdr(web_token, public=False), "X-Forwarded-Host": "vps.tail1.ts.net:8443"}
+    assert (await funnel.get("/api/v1/me", headers=inside)).status == 200
+    assert stores.check(web_token)["via"] == "web"
+    assert (await funnel.get("/api/v1/me", headers=hdr(web_token))).status == 200
+
+
+@pytest.mark.asyncio
+async def test_funnel_actions_switch(funnel, stores, monkeypatch):
+    token = stores.issue(UID, "Pixel", level="full")
+    assert (await funnel.post("/api/v1/places", json=PLACE, headers=hdr(token))).status == 200
+    monkeypatch.setenv("API_FUNNEL_ACTIONS", "0")
+    r = await funnel.post("/api/v1/places", json=PLACE, headers=hdr(token))
+    assert r.status == 403 and (await r.json())["error"] == "read only"
+    assert (await (await funnel.get("/api/v1/me", headers=hdr(token))).json())["level"] == "read"
+    assert api.funnel_actions({}) and not api.funnel_actions({"API_FUNNEL_ACTIONS": "false"})
+
+
+@pytest.mark.asyncio
+async def test_answer_does_not_wait_for_telegram(stores):
+    gate = asyncio.Event()
+
+    class SlowBot(SendBot):
+        async def send_message(self, chat_id, text, **kw):
+            await gate.wait()
+            await super().send_message(chat_id, text, **kw)
+
+    bot = SlowBot()
+    c = TestClient(TestServer(api.build_app(stores, bot)))
+    await c.start_server()
+    try:
+        headers = {"Authorization": f"Bearer {stores.issue(UID, 'Pixel', level='full')}"}
+        r = await asyncio.wait_for(c.post("/api/v1/places", json=PLACE, headers=headers), 5)
+        assert r.status == 200 and bot.sent == []
+        gate.set()
+        await settle()
+        assert len(bot.sent) == 1
+    finally:
+        gate.set()
+        await c.close()

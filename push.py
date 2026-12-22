@@ -39,7 +39,8 @@ KINDS = {  # вид → заголовок уведомления
     "test": N_("🔔 Проверка"),
 }
 QUIET_FROM, QUIET_TO = 23, 7  # тихие часы, как у рассылок и предупреждений
-BODY_LIMIT = 3000  # data-сообщение FCM — до 4 КБ
+BODY_LIMIT = 3000  # знаков в ленте приложения
+PUSH_BYTES = 3800  # data-сообщение FCM — не больше 4096 байт, а русская буква — 2 байта; длиннее Google отклоняет
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 SEND_URL = "https://fcm.googleapis.com/v1/projects/{project}/messages:send"
 SCOPE = "https://www.googleapis.com/auth/firebase.messaging"
@@ -52,6 +53,14 @@ def plain(html: str) -> str:
     text = re.sub(r"<br\s*/?>", "\n", html or "")
     text = unescape(re.sub(r"<[^>]+>", "", text)).strip()
     return text if len(text) <= BODY_LIMIT else text[:BODY_LIMIT - 1] + "…"
+
+
+def clip(text: str, limit: int) -> str:
+    """Обрезать по байтам UTF-8 (не разрывая букву), в конце — «…»."""
+    raw = text.encode("utf-8")
+    if len(raw) <= limit:
+        return text
+    return raw[:max(0, limit - 3)].decode("utf-8", "ignore") + "…"
 
 
 def quiet(now: datetime | None = None) -> bool:
@@ -146,8 +155,9 @@ async def deliver(user_id: int, kind: str, text_html: str, key: str = "", silent
     if fcm is None or not devices:
         return 0
     data = {"kind": kind if kind in KINDS else "alert", "title": _(KINDS.get(kind, KINDS["alert"])),
-            "body": plain(text_html), "key": key or kind, "silent": "1" if (quiet() if silent is None else silent) else "0",
+            "body": "", "key": key or kind, "silent": "1" if (quiet() if silent is None else silent) else "0",
             "sent": str(int(time.time())), **(extra or {})}
+    data["body"] = clip(plain(text_html), PUSH_BYTES - sum(len((k + v).encode("utf-8")) for k, v in data.items()))
     sent = 0
     session = core.client.session if getattr(core.client, "session", None) else None
     own = session is None

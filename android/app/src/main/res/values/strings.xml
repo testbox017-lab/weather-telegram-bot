@@ -45,7 +45,6 @@
     <string name="check_updates">🔄 Проверить обновления</string>
     <string name="update_checking">Проверяю…</string>
     <string name="update_latest">Установлена последняя версия</string>
-    <string name="update_found">Есть новая версия %1$s</string>
     <string name="update_install">Скачать и установить</string>
     <string name="update_downloading">Скачиваю…</string>
     <string name="update_building">Выпуск ещё собирается, проверьте через 3–5 минут</string>
@@ -108,7 +107,6 @@
     <string name="channel_backup">Бэкап</string>
     <string name="channel_action">Изменения из приложения</string>
     <string name="channel_test">Проверка</string>
-    <string name="channel_quiet">Ночью (без звука)</string>
     <string name="settings_push_on">Push-уведомления: включены</string>
     <string name="settings_push_off">Push-уведомления: пока нет (нужны ключ Firebase на сервере и разрешение уведомлений)</string>
     <string name="tab_feed">Сообщения</string>
@@ -149,4 +147,12 @@
     <string name="connect_no_link">В буфере обмена нет ссылки из бота. Нажмите на ссылку под QR в Telegram — она скопируется.</string>
     <string name="connect_no_qr_in_photo">На картинке не нашёлся QR-код. Нужен снимок экрана с QR из бота.</string>
     <string name="connect_already">Телефон уже подключён. Подключить заново: Настройки → Выход → «Отключить этот телефон».</string>
+    <string name="update_found">Установлена %1$s, доступна %2$s</string>
+    <string name="update_progress">%1$.1f из %2$.1f МБ (%3$d%%)</string>
+    <string name="update_confirm">Файл проверен. Подтвердите установку в окне Android.</string>
+    <string name="update_no_network">Нет связи с GitHub. Проверьте интернет и повторите.</string>
+    <string name="update_open">Обновить</string>
+    <string name="later">Позже</string>
+    <string name="widget_loading">Обновление…</string>
+    <string name="notifications_count">Сообщений: %1$d</string>
 </resources>

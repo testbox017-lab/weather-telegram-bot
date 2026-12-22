@@ -6,15 +6,17 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.app.Notification
+import androidx.core.app.NotificationCompat
 import androidx.core.content.edit
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
@@ -33,16 +35,21 @@ fun pushPlace(data: Map<String, String?>): Place? {
     return Place(data["name"].orEmpty(), lat, lon)
 }
 
+/** Пришло позже более нового с тем же ключом (или отложенное уже устарело)? [last] — время последнего показанного. */
+fun isOutdated(sent: Long, last: Long) = sent in 1 until last
+
 /**
  * Push от бота (push.py): только data {kind, title, body, key, silent, id, lat?, lon?, name?}. Уведомление строим
- * сами: канал по виду (каждый можно настроить в Android), ночью — канал без звука, tag = key
+ * сами: канал по виду (каждый можно настроить в Android), ночью — без звука (setSilent), группа по виду, tag = key
  * (новое предупреждение для того же места заменяет старое). Нажатие открывает свой экран: есть место —
  * погоду там (предупреждение, рассылка, итоги недели), нет — текст сообщения во вкладке «Сообщения».
  */
 object Push {
     val KINDS = listOf("alert", "sub", "trip", "report", "backup", "action", "test")
-    private const val QUIET = "quiet"
+    private const val OLD_QUIET = "quiet"  // до 1.0.8 ночные шли в отдельный канал
     private const val PREFS = "push"
+    private const val SUMMARY_ID = 1
+    private const val SHOWN_MAX = 200
     const val EXTRA_TITLE = "push_title"
     const val EXTRA_BODY = "push_body"
     const val EXTRA_LAT = "push_lat"
@@ -57,7 +64,7 @@ object Push {
         "backup" -> R.string.channel_backup
         "action" -> R.string.channel_action
         "test" -> R.string.channel_test
-        else -> R.string.channel_quiet
+        else -> R.string.channel_alert
     }
 
     fun createChannels(ctx: Context) {
@@ -66,8 +73,9 @@ object Push {
             val importance = if (kind == "backup" || kind == "action") NotificationManager.IMPORTANCE_LOW
             else NotificationManager.IMPORTANCE_HIGH
             NotificationChannel(kind, ctx.getString(channelName(kind)), importance)
-        } + NotificationChannel(QUIET, ctx.getString(R.string.channel_quiet), NotificationManager.IMPORTANCE_LOW)
+        }
         nm.createNotificationChannels(channels)
+        nm.deleteNotificationChannel(OLD_QUIET)
     }
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -87,7 +95,7 @@ object Push {
     /** Включить или выключить все push: сообщаем боту токен или null (тогда он не шлёт и не тратит батарею). */
     suspend fun setEnabled(ctx: Context, on: Boolean) {
         prefs(ctx).edit { putBoolean("enabled", on) }
-        if (on) register(ctx) else unregister(ctx)
+        register(ctx)
     }
 
     fun show(ctx: Context, data: Map<String, String>) {
@@ -96,11 +104,11 @@ object Push {
         if (!shouldShow(enabled(ctx), kindEnabled(ctx, kind), kind)) return
         if (Store.load(ctx) == null) return  // телефон отключён — старые push не показываем
         if (ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val key = data["key"] ?: kind
+        if (!isNewest(ctx, key, data["sent"]?.toLongOrNull() ?: 0)) return
         createChannels(ctx)
         val title = data["title"].orEmpty()
         val body = data["body"].orEmpty()
-        val key = data["key"] ?: kind
-        val channel = if (data["silent"] == "1") QUIET else kind
         val open = Intent(ctx, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(EXTRA_TITLE, title)
@@ -111,25 +119,66 @@ object Push {
         val pending = PendingIntent.getActivity(
             ctx, key.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val n = Notification.Builder(ctx, channel)
+        val n = NotificationCompat.Builder(ctx, kind)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(body.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty())
-            .setStyle(Notification.BigTextStyle().bigText(body))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(pending)
             .setAutoCancel(true)
-            .setCategory(if (kind == "alert") Notification.CATEGORY_ALARM else Notification.CATEGORY_MESSAGE)
+            .setSilent(data["silent"] == "1")
+            .setGroup(kind)
+            .setCategory(if (kind == "alert") NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_MESSAGE)
         if (kind == "alert") {
             // «Погода» — сразу сводка для места предупреждения; «Отложить на час» — убрать и напомнить через час.
             pushPlace(data)?.let {
-                n.addAction(Notification.Action.Builder(icon(ctx), ctx.getString(R.string.action_weather), pending).build())
+                n.addAction(R.drawable.ic_notification, ctx.getString(R.string.action_weather), pending)
             }
-            n.addAction(Notification.Action.Builder(icon(ctx), ctx.getString(R.string.action_snooze), SnoozeReceiver.snooze(ctx, data, key)).build())
+            // на заблокированном экране «Отложить» — только после разблокировки: чужой не спрячет предупреждение
+            n.addAction(
+                NotificationCompat.Action.Builder(
+                    R.drawable.ic_notification, ctx.getString(R.string.action_snooze), SnoozeReceiver.snooze(ctx, data, key),
+                ).setAuthenticationRequired(true).build(),
+            )
         }
         ctx.getSystemService(NotificationManager::class.java).notify(key, 0, n.build())
+        summary(ctx, kind, key)
     }
 
-    private fun icon(ctx: Context) = android.graphics.drawable.Icon.createWithResource(ctx, R.drawable.ic_notification)
+    /** Несколько уведомлений одного вида — под общей сводкой (без звука: звучит само уведомление). */
+    private fun summary(ctx: Context, kind: String, key: String) {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        val others = nm.activeNotifications.count { it.id == 0 && it.notification.group == kind && it.tag != key }
+        if (others == 0) return
+        val open = PendingIntent.getActivity(
+            ctx, 0, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        nm.notify(
+            "group:$kind", SUMMARY_ID,
+            NotificationCompat.Builder(ctx, kind)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(ctx.getString(channelName(kind)))
+                .setContentText(ctx.getString(R.string.notifications_count, others + 1))
+                .setContentIntent(open)
+                .setGroup(kind)
+                .setGroupSummary(true)
+                .setSilent(true)
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
+    /** Не старше последнего показанного с тем же ключом? Заодно запоминает время (не больше [SHOWN_MAX] ключей). */
+    private fun isNewest(ctx: Context, key: String, sent: Long): Boolean {
+        val p = ctx.getSharedPreferences("shown", Context.MODE_PRIVATE)
+        if (isOutdated(sent, p.getLong(key, 0))) return false
+        if (sent > 0) p.edit {
+            if (p.all.size >= SHOWN_MAX) p.all.entries.sortedBy { it.value as Long }.take(SHOWN_MAX / 2).forEach { remove(it.key) }
+            putLong(key, sent)
+        }
+        return true
+    }
 
     /** Убрать уведомление (кнопка «Отложить»). */
     fun cancel(ctx: Context, key: String) {
@@ -139,23 +188,31 @@ object Push {
     private fun firebaseReady(ctx: Context) = FirebaseApp.getApps(ctx).isNotEmpty()
 
     /** Сообщить боту FCM-токен этого телефона (при запуске и при смене токена). Без Firebase — ничего.
-     *  Push выключены — наоборот, просим бота не слать. */
+     *  Push выключены — наоборот, просим бота не слать (null). Не дошло (нет связи) — помечаем и досылаем
+     *  при открытии приложения ([retry]). */
     suspend fun register(ctx: Context) {
         val conn = Store.load(ctx) ?: return
-        if (!enabled(ctx)) return unregister(ctx)
-        if (!firebaseReady(ctx)) return
-        val token = suspendCancellableCoroutine<String?> { cont ->
+        val on = enabled(ctx)
+        if (on && !firebaseReady(ctx)) return
+        prefs(ctx).edit { putBoolean("unsent", true) }
+        val token = if (!on) null else suspendCancellableCoroutine<String?> { cont ->
             FirebaseMessaging.getInstance().token
                 .addOnSuccessListener { if (cont.isActive) cont.resume(it) }
                 .addOnFailureListener { if (cont.isActive) cont.resume(null) }
         } ?: return
-        runCatching { Api(conn).registerPush(token) }
+        try {
+            Api(conn).registerPush(token)
+            prefs(ctx).edit { putBoolean("unsent", false) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is ApiException && e.code == 401) Store.reject(ctx, conn)
+        }
     }
 
-    /** Попросить бота больше не слать push на этот телефон (если бот доступен). */
-    suspend fun unregister(ctx: Context) {
-        val conn = Store.load(ctx) ?: return
-        runCatching { Api(conn).registerPush(null) }
+    /** Дослать токен (или отказ от push), если в прошлый раз бот был недоступен. */
+    suspend fun retry(ctx: Context) {
+        if (prefs(ctx).getBoolean("unsent", false)) register(ctx)
     }
 
     /** При отключении телефона: удалить FCM-токен — даже если бот сейчас недоступен, следующий push на этот
@@ -174,9 +231,14 @@ class PushService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         Push.show(this, message.data)
+        Live.pushed()
     }
 
     override fun onNewToken(token: String) {
-        scope.launch { Push.register(applicationContext) }
+        scope.launch {
+            Push.register(applicationContext)
+            delay(20_000)
+            Push.retry(applicationContext)  // связь могла пропасть на минуту; дальше — при открытии приложения
+        }
     }
 }

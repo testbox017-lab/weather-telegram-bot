@@ -52,9 +52,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.time.OffsetDateTime
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /** Вкладка «Погода»: список мест → сводка (сегодня / неделя / таблица), как в боте.
  *  С /app full — ещё «+» (найти и добавить место) и меню ⋮ у каждого места.
@@ -242,9 +239,6 @@ private fun WeatherView(w: Weather) {
         bitmaps.forEach { b ->
             Image(b, contentDescription = null, contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxWidth())
         }
-        localTime(w.updated)?.let {
-            Text(stringResource(R.string.updated_at, it), style = MaterialTheme.typography.bodySmall)
-        }
     }
 }
 
@@ -258,7 +252,3 @@ private fun TableView(text: String) {
         }
     }
 }
-
-private fun localTime(iso: String): String? = runCatching {
-    OffsetDateTime.parse(iso).atZoneSameInstant(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
-}.getOrNull()

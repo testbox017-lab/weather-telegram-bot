@@ -1,6 +1,7 @@
 package io.github.testbox017lab.weatherbot
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import android.widget.Toast
 import androidx.compose.foundation.rememberScrollState
@@ -21,9 +22,11 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -37,7 +40,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) {
+        // пересоздание и запуск из «недавних» приносят прежний intent — ссылку и уведомление обрабатываем один раз
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
             readPush(intent)
             readLink(intent)
         }
@@ -46,6 +50,12 @@ class MainActivity : ComponentActivity() {
                 App(opened.value, { opened.value = null }, link.value, { link.value = null })
             }
         }
+    }
+
+    /** Поворот и смена темы не пересоздают экран (configChanges) — обновляем только цвет системных панелей. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        enableEdgeToEdge()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -99,7 +109,21 @@ fun AppTheme(content: @Composable () -> Unit) {
 fun App(opened: PushMessage? = null, onOpened: () -> Unit = {}, link: String? = null, onLinkUsed: () -> Unit = {}) {
     val ctx = LocalContext.current
     var conn by remember { mutableStateOf(Store.load(ctx)) }
+    var rejected by remember { mutableStateOf(Store.rejected(ctx)) }
+    val scope = rememberCoroutineScope()
     val current = conn
+    // Бот больше не узнаёт телефон (401): сразу экран подключения с причиной, запросов больше не шлём.
+    LaunchedEffect(current) {
+        if (current == null) return@LaunchedEffect
+        Live.rejected.collect { lost ->
+            if (lost == current) {
+                Store.reject(ctx, current)
+                WeatherWidget.updateAll(ctx)
+                rejected = true
+                conn = null
+            }
+        }
+    }
     if (current != null && link != null) {
         LaunchedEffect(link) {
             onLinkUsed()
@@ -107,12 +131,12 @@ fun App(opened: PushMessage? = null, onOpened: () -> Unit = {}, link: String? = 
         }
     }
     if (current == null) {
-        ConnectScreen(pending = link, onPendingUsed = onLinkUsed, onConnected = { c ->
+        ConnectScreen(rejected = rejected, pending = link, onPendingUsed = onLinkUsed, onConnected = { c ->
             Store.save(ctx, c)
+            rejected = false
             conn = c
         })
-    } else {
-        val scope = rememberCoroutineScope()
+    } else key(current) {  // другое подключение — экран с нуля (и push регистрируется заново)
         MainScreen(
             conn = current,
             opened = opened,
@@ -120,7 +144,14 @@ fun App(opened: PushMessage? = null, onOpened: () -> Unit = {}, link: String? = 
             onLogout = {
                 scope.launch {
                     // бот отзывает токен (как /app revoke) и перестаёт слать push; нет связи — подскажем /app revoke
-                    val revoked = runCatching { Api(current).logout() }.isSuccess
+                    val revoked = try {
+                        Api(current).logout()
+                        true
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        e is ApiException && e.code == 401  // уже отозван
+                    }
                     Store.clear(ctx)  // до forget: новый FCM-токен после удаления не должен уйти боту
                     runCatching { Push.forget(ctx) }
                     WeatherWidget.updateAll(ctx)  // виджет покажет «подключите телефон»

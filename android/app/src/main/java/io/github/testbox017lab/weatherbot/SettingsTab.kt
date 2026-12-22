@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
@@ -16,6 +18,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -29,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -38,7 +42,10 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsTab(api: Api, conn: Connection, onLogout: () -> Unit, modifier: Modifier) {
+fun SettingsTab(
+    api: Api, conn: Connection, onLogout: () -> Unit, modifier: Modifier,
+    showUpdates: Boolean = false, onUpdatesShown: () -> Unit = {},
+) {
     var confirmLogout by remember { mutableStateOf(false) }
     val activity = LocalActivity.current
     Column(
@@ -52,7 +59,7 @@ fun SettingsTab(api: Api, conn: Connection, onLogout: () -> Unit, modifier: Modi
         HorizontalDivider()
         LanguageSection()
         HorizontalDivider()
-        UpdateSection()
+        UpdateSection(showUpdates, onUpdatesShown)
         HorizontalDivider()
         Text(stringResource(R.string.settings_exit), style = MaterialTheme.typography.titleMedium)
         // Закрыть: приложение уходит и из списка недавних, телефон остаётся подключённым (push приходят).
@@ -142,10 +149,20 @@ private fun KindSwitch(kind: String) {
 @Composable
 private fun AuthSwitch() {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val title = stringResource(R.string.auth_title)
     var on by remember { mutableStateOf(Security.authRequired(ctx)) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.settings_auth), Modifier.weight(1f))
-        Switch(checked = on, onCheckedChange = { on = it; Security.setAuthRequired(ctx, it) })
+        Switch(checked = on, onCheckedChange = { v ->
+            scope.launch {
+                // выключить защиту можно только по отпечатку или PIN
+                if (v || Security.authenticate(ctx, title)) {
+                    on = v
+                    Security.setAuthRequired(ctx, v)
+                }
+            }
+        })
     }
 }
 
@@ -176,67 +193,92 @@ private fun LanguageSection() {
     Text(stringResource(R.string.settings_language_note), style = MaterialTheme.typography.bodySmall)
 }
 
+/** Проверка и установка новой версии. [start] — открыли с карточки «доступна версия»: показать раздел и проверить. */
 @Composable
-private fun UpdateSection() {
+private fun UpdateSection(start: Boolean, onStarted: () -> Unit) {
     val ctx = LocalContext.current
     val res = LocalResources.current
     val scope = rememberCoroutineScope()
+    val view = remember { BringIntoViewRequester() }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var found by remember { mutableStateOf<String?>(null) }
+    var progress by remember { mutableStateOf<Pair<Long, Long>?>(null) }  // скачано и всего, байт
 
-    Text(stringResource(R.string.settings_updates), style = MaterialTheme.typography.titleMedium)
-    Text(stringResource(R.string.app_version, BuildConfig.VERSION_NAME))
-    if (busy) {
-        CircularProgressIndicator()
-    } else if (found != null) {
-        Button(onClick = {
-            val version = found ?: return@Button
-            if (!Updater.ensureCanInstall(ctx)) {
-                status = res.getString(R.string.update_allow)
-                return@Button
+    /** Шаг с «занято», текстом итога и понятной ошибкой. */
+    fun step(text: Int, action: suspend () -> String?) {
+        busy = true
+        status = res.getString(text)
+        scope.launch {
+            status = try {
+                action()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Updater.NotReady) {
+                res.getString(R.string.update_building)
+            } catch (_: Updater.BadHash) {
+                res.getString(R.string.update_bad_hash)
+            } catch (e: Exception) {
+                updateError(res, e)
+            } finally {
+                busy = false
+                progress = null
             }
-            busy = true
-            status = res.getString(R.string.update_downloading)
-            scope.launch {
-                status = try {
-                    Updater.install(ctx, Updater.download(ctx, version))
-                    null
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Updater.NotReady) {
-                    res.getString(R.string.update_building)
-                } catch (e: Updater.BadHash) {
-                    res.getString(R.string.update_bad_hash)
-                } catch (e: Exception) {
-                    errorText(res, e)
-                } finally {
-                    busy = false
-                }
-            }
-        }) { Text(stringResource(R.string.update_install)) }
-    } else {
-        Button(onClick = {
-            busy = true
-            status = res.getString(R.string.update_checking)
-            scope.launch {
-                status = try {
-                    val latest = Updater.latest()
-                    if (latest != null && Updater.isNewer(latest, BuildConfig.VERSION_NAME)) {
-                        found = latest
-                        res.getString(R.string.update_found, latest)
-                    } else {
-                        res.getString(R.string.update_latest)
-                    }
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    errorText(res, e)
-                } finally {
-                    busy = false
-                }
-            }
-        }) { Text(stringResource(R.string.check_updates)) }
+        }
     }
-    status?.let { Text(it) }
+
+    fun check() = step(R.string.update_checking) {
+        val latest = Updater.latest()
+        if (latest != null && Updater.isNewer(latest, BuildConfig.VERSION_NAME)) {
+            found = latest
+            res.getString(R.string.update_found, BuildConfig.VERSION_NAME, latest)
+        } else {
+            res.getString(R.string.update_latest)
+        }
+    }
+
+    LaunchedEffect(start) {
+        if (start) {
+            check()
+            withFrameNanos {}  // раздел ещё не размещён на экране — прокручивать некуда
+            view.bringIntoView()
+            onStarted()
+        }
+    }
+    LaunchedEffect(found) {  // появилась кнопка «Скачать и установить» — показать и её
+        if (found != null) {
+            withFrameNanos {}
+            view.bringIntoView()
+        }
+    }
+
+    Column(Modifier.bringIntoViewRequester(view), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(R.string.settings_updates), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.app_version, BuildConfig.VERSION_NAME))
+        val p = progress
+        if (p != null && p.second > 0) {
+            LinearProgressIndicator(progress = { p.first.toFloat() / p.second }, modifier = Modifier.fillMaxWidth())
+            Text(stringResource(R.string.update_progress, p.first / 1e6, p.second / 1e6, (100 * p.first / p.second).toInt()))
+        } else if (busy) {
+            CircularProgressIndicator()
+        }
+        val version = found
+        if (version != null) {
+            Button(enabled = !busy, onClick = {
+                if (!Updater.ensureCanInstall(ctx)) {
+                    status = res.getString(R.string.update_allow)
+                } else step(R.string.update_downloading) {
+                    Updater.install(ctx, Updater.download(ctx, version) { done, total -> progress = done to total })
+                    res.getString(R.string.update_confirm)
+                }
+            }) { Text(stringResource(R.string.update_install)) }
+        } else {
+            Button(enabled = !busy, onClick = { check() }) { Text(stringResource(R.string.check_updates)) }
+        }
+        status?.let { Text(it) }
+    }
 }
+
+/** GitHub недоступен — это не «нет связи с ботом». */
+private fun updateError(res: android.content.res.Resources, e: Exception) =
+    if (e is java.io.IOException) res.getString(R.string.update_no_network) else errorText(res, e)
