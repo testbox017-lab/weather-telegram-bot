@@ -138,10 +138,12 @@
     <string name="push_on">✅ Push notifications are on.</string>
     <string name="push_off_server">⚠️ The bot doesn\'t know this phone yet, or the server has no Firebase key. Messages are in the Messages tab.</string>
     <string name="push_no_perm">⚠️ Android notification permission is missing. Tap “Turn on”.</string>
-    <string name="push_off_user">⚪ Push is off on this phone. Telegram and the Messages tab work as before.</string>
+    <string name="push_off_user">⚪ Push is off on this phone.</string>
     <string name="push_enable">Turn on</string>
     <string name="push_disable">Turn off</string>
     <string name="push_sound">🔊 Sound by type</string>
+    <string name="push_retry">🔄 Try again</string>
+    <string name="push_no_link">⚠️ No connection to the bot: it will learn your choice later. It already works on this phone.</string>
     <string name="push_only">Alerts only</string>
     <string name="push_only_hint">No schedules, trips, reports, backups or change results.</string>
     <string name="push_kinds">Types to show on this phone</string>

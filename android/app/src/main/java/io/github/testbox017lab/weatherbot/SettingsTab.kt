@@ -1,13 +1,7 @@
 package io.github.testbox017lab.weatherbot
 
-import android.Manifest
 import android.app.LocaleManager
-import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.LocaleList
-import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,7 +31,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.launch
 
 /**
@@ -77,7 +70,7 @@ fun SettingsTab(api: Api, conn: Connection, modifier: Modifier, onExit: () -> Un
             Text(it, color = MaterialTheme.colorScheme.error)
             OutlinedButton(onClick = { tries++ }) { Text(stringResource(R.string.conn_retry)) }
         }
-        PushSection(me)
+        PushSection(api, me)
         AuthSwitch()
         OutlinedButton(onClick = { askLang = true }, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.settings_language))
@@ -90,65 +83,30 @@ fun SettingsTab(api: Api, conn: Connection, modifier: Modifier, onExit: () -> Un
 
 /** «🔔 Push-уведомления»: состояние, включить/выключить, звук, «только предупреждения» и виды. */
 @Composable
-private fun PushSection(me: Me?) {
+private fun PushSection(api: Api, me: Me?) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    fun permitted() = ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-    fun openSettings() = ctx.startActivity(
-        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
-    )
+    val res = LocalResources.current
     val kinds = Push.KINDS.filter { it != "test" }
-    var wanted by remember { mutableStateOf(Push.enabled(ctx)) }
-    var permOk by remember { mutableStateOf(permitted()) }
-    var off by remember { mutableStateOf(kinds.filterNot { Push.kindEnabled(ctx, it) }.toSet()) }
-    LifecycleResumeEffect(Unit) {  // разрешение могли поменять в настройках Android
-        permOk = permitted()
-        onPauseOrDispose {}
-    }
-    fun set(on: Boolean) {
-        wanted = on
-        scope.launch { Push.setEnabled(ctx, on) }
-    }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        permOk = granted
-        // запретили раньше — Android больше не спрашивает, разрешить можно только в настройках
-        if (granted) set(true) else openSettings()
-    }
-    fun setOff(new: Set<String>) {
-        kinds.forEach { Push.setKindEnabled(ctx, it, it !in new) }
-        off = new
-    }
-    val state = when {
-        !wanted -> R.string.push_off_user
-        !permOk -> R.string.push_no_perm
-        me != null && !me.push -> R.string.push_off_server
-        else -> R.string.push_on
-    }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.push_section))
-        Text(stringResource(state), style = MaterialTheme.typography.bodySmall)
-        if (!wanted || !permOk) {
-            Button(onClick = { if (permOk) set(true) else ask.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
-                Text(stringResource(R.string.push_enable))
+    fun trouble(m: Me?) = if (m != null && !m.push) res.getString(R.string.push_off_server) else null
+    PushCard(
+        unavailable = null,
+        trouble = trouble(me),
+        wanted = Push.enabled(ctx),
+        onWanted = { Push.setEnabled(ctx, it) },
+        kinds = kinds.map { PushKind(it, "${Push.icon(it)} ${stringResource(Push.channelName(it))}", alarm = it == "alert") },
+        off = kinds.filterNot { Push.kindEnabled(ctx, it) }.toSet(),
+        onOff = { off -> kinds.forEach { Push.setKindEnabled(ctx, it, it !in off) } },
+        sync = {
+            try {
+                Push.register(ctx.applicationContext)
+                if (Push.enabled(ctx)) trouble(api.me()) else null
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                res.getString(R.string.push_no_link)
             }
-            return@Column
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { set(false) }) { Text(stringResource(R.string.push_disable)) }
-            OutlinedButton(onClick = ::openSettings) { Text(stringResource(R.string.push_sound)) }
-        }
-        val quiet = (kinds - "alert").toSet()
-        SwitchRow(stringResource(R.string.push_only), off == quiet, stringResource(R.string.push_only_hint)) {
-            setOff(if (it) quiet else emptySet())
-        }
-        Text(stringResource(R.string.push_kinds), style = MaterialTheme.typography.titleSmall)
-        Text(stringResource(R.string.push_kinds_hint), style = MaterialTheme.typography.bodySmall)
-        kinds.forEach { kind ->
-            SwitchRow("${Push.icon(kind)} ${stringResource(Push.channelName(kind))}", kind !in off) {
-                setOff(if (it) off - kind else off + kind)
-            }
-        }
-    }
+        },
+    )
 }
 
 @Composable

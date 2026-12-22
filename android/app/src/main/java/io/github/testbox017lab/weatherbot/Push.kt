@@ -102,10 +102,10 @@ object Push {
 
     fun setKindEnabled(ctx: Context, kind: String, on: Boolean) = prefs(ctx).edit { putBoolean("kind_$kind", on) }
 
-    /** Включить или выключить все push: сообщаем боту токен или null (тогда он не шлёт и не тратит батарею). */
-    suspend fun setEnabled(ctx: Context, on: Boolean) {
-        prefs(ctx).edit { putBoolean("enabled", on) }
-        register(ctx)
+    /** Общий выбор на телефоне; боту о нём сообщает [register] (не дошло — [retry] при открытии). */
+    fun setEnabled(ctx: Context, on: Boolean) = prefs(ctx).edit {
+        putBoolean("enabled", on)
+        putBoolean("unsent", true)
     }
 
     fun show(ctx: Context, data: Map<String, String>) {
