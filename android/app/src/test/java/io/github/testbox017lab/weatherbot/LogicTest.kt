@@ -81,11 +81,11 @@ class LogicTest {
 
     @Test
     fun versionsCompareByNumbers() {
-        assertTrue(Updater.isNewer("1.0.10", "1.0.9"))
-        assertTrue(Updater.isNewer("1.1.0", "1.0.99"))
-        assertTrue(Updater.isNewer("1.0.1", "0.0.1-debug"))
-        assertFalse(Updater.isNewer("1.0.0", "1.0.0"))
-        assertFalse(Updater.isNewer("1.0.0", "1.0.1"))
+        assertTrue(AppUpdate.newer("1.0.10", "1.0.9"))
+        assertTrue(AppUpdate.newer("1.1.0", "1.0.99"))
+        assertTrue(AppUpdate.newer("1.0.1", "0.0.1-debug"))
+        assertFalse(AppUpdate.newer("1.0.0", "1.0.0"))
+        assertFalse(AppUpdate.newer("1.0.0", "1.0.1"))
     }
 
     @Test

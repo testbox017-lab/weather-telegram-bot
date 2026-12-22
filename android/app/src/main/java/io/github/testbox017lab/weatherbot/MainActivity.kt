@@ -4,14 +4,6 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import android.widget.Toast
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -79,20 +71,6 @@ class MainActivity : ComponentActivity() {
         ) else null
         opened.value = PushMessage(intent.getStringExtra(Push.EXTRA_TITLE).orEmpty(), body, place)
     }
-}
-
-@Composable
-fun MessageDialog(msg: PushMessage, onClose: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(msg.title) },
-        text = {
-            SelectionContainer {
-                Text(msg.body, Modifier.verticalScroll(rememberScrollState()))
-            }
-        },
-        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.close)) } },
-    )
 }
 
 @Composable

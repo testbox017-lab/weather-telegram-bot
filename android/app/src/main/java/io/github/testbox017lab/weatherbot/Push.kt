@@ -56,6 +56,16 @@ object Push {
     const val EXTRA_LON = "push_lon"
     const val EXTRA_NAME = "push_name"
 
+    /** Значок вида в списке переключателей (в названии канала Android его нет). */
+    fun icon(kind: String) = when (kind) {
+        "sub" -> "📬"
+        "trip" -> "🧳"
+        "report" -> "📋"
+        "backup" -> "💾"
+        "action" -> "🧰"
+        else -> "🚨"
+    }
+
     fun channelName(kind: String) = when (kind) {
         "alert" -> R.string.channel_alert
         "sub" -> R.string.channel_sub
@@ -92,10 +102,10 @@ object Push {
 
     fun setKindEnabled(ctx: Context, kind: String, on: Boolean) = prefs(ctx).edit { putBoolean("kind_$kind", on) }
 
-    /** Включить или выключить все push: сообщаем боту токен или null (тогда он не шлёт и не тратит батарею). */
-    suspend fun setEnabled(ctx: Context, on: Boolean) {
-        prefs(ctx).edit { putBoolean("enabled", on) }
-        register(ctx)
+    /** Общий выбор на телефоне; боту о нём сообщает [register] (не дошло — [retry] при открытии). */
+    fun setEnabled(ctx: Context, on: Boolean) = prefs(ctx).edit {
+        putBoolean("enabled", on)
+        putBoolean("unsent", true)
     }
 
     fun show(ctx: Context, data: Map<String, String>) {
