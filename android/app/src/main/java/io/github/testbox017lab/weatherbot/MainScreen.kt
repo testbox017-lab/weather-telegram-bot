@@ -59,7 +59,10 @@ class Editing(val runner: ActionRunner?, val version: Int)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainScreen(conn: Connection, onLogout: () -> Unit, opened: PushMessage? = null, onOpened: () -> Unit = {}) {
+fun MainScreen(
+    conn: Connection, onLogout: () -> Unit, opened: PushMessage? = null, onOpened: () -> Unit = {},
+    screen: String? = null, onScreen: () -> Unit = {},
+) {
     val app = LocalContext.current.applicationContext
     val api = remember(conn) { Api(conn, Offline(Offline.dir(app.filesDir), conn.token)) }
     var tab by rememberSaveable { mutableTabState() }
@@ -78,6 +81,12 @@ fun MainScreen(conn: Connection, onLogout: () -> Unit, opened: PushMessage? = nu
         }
         feedVersion++
         onOpened()
+    }
+    // ярлык на значке приложения или плитка: id — имя вкладки
+    LaunchedEffect(screen) {
+        val id = screen ?: return@LaunchedEffect
+        Tab.entries.firstOrNull { it.name.equals(id, ignoreCase = true) }?.let { tab = it.ordinal }
+        onScreen()
     }
     val openItem: (FeedItem) -> Unit = { item ->
         if (item.place != null) {

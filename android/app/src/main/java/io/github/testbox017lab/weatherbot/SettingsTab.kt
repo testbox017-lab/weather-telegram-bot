@@ -71,6 +71,7 @@ fun SettingsTab(api: Api, conn: Connection, modifier: Modifier, onExit: () -> Un
             OutlinedButton(onClick = { tries++ }) { Text(stringResource(R.string.conn_retry)) }
         }
         PushSection(api, me)
+        QuickAccessCard()
         AuthSwitch()
         OutlinedButton(onClick = { askLang = true }, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.settings_language))

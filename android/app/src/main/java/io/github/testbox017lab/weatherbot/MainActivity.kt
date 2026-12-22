@@ -28,6 +28,8 @@ class MainActivity : ComponentActivity() {
     private val opened = mutableStateOf<PushMessage?>(null)
     /** Нажатая ссылка weatherbot://link из бота — экран подключения возьмёт из неё свой адрес. */
     private val link = mutableStateOf<String?>(null)
+    /** Экран из ярлыка на значке приложения или плитки в шторке (QuickAccess). */
+    private val screen = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,10 +38,12 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
             readPush(intent)
             readLink(intent)
+            screen.value = QuickAccess.screen(intent)
         }
+        QuickAccess.publish(this)
         setContent {
             AppTheme {
-                App(opened.value, { opened.value = null }, link.value, { link.value = null })
+                App(opened.value, { opened.value = null }, link.value, { link.value = null }, screen.value, { screen.value = null })
             }
         }
     }
@@ -54,6 +58,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         readPush(intent)
         readLink(intent)
+        QuickAccess.screen(intent)?.let { screen.value = it }
     }
 
     private fun readLink(intent: Intent?) {
@@ -82,9 +87,12 @@ fun AppTheme(content: @Composable () -> Unit) {
 }
 
 /** [opened] — сообщение из нажатого уведомления; [onOpened] — экран для него уже показан.
- *  [link] — нажатая ссылка подключения из бота; [onLinkUsed] — её уже взяли. */
+ *  [link] — нажатая ссылка подключения из бота; [onLinkUsed] — её уже взяли; [screen] — экран из ярлыка или плитки. */
 @Composable
-fun App(opened: PushMessage? = null, onOpened: () -> Unit = {}, link: String? = null, onLinkUsed: () -> Unit = {}) {
+fun App(
+    opened: PushMessage? = null, onOpened: () -> Unit = {}, link: String? = null, onLinkUsed: () -> Unit = {},
+    screen: String? = null, onScreen: () -> Unit = {},
+) {
     val ctx = LocalContext.current
     var conn by remember { mutableStateOf(Store.load(ctx)) }
     var rejected by remember { mutableStateOf(Store.rejected(ctx)) }
@@ -119,6 +127,8 @@ fun App(opened: PushMessage? = null, onOpened: () -> Unit = {}, link: String? = 
             conn = current,
             opened = opened,
             onOpened = onOpened,
+            screen = screen,
+            onScreen = onScreen,
             onLogout = {
                 scope.launch {
                     // бот отзывает токен (как /app revoke) и перестаёт слать push; нет связи — подскажем /app revoke

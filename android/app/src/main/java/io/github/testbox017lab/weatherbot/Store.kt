@@ -28,6 +28,7 @@ object Store {
     fun reject(ctx: Context, c: Connection) {
         if (load(ctx) != c) return
         Offline.wipe(ctx.filesDir)
+        QuickAccess.wipe(ctx)
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit { clear(); putBoolean("rejected", true) }
     }
 
@@ -35,6 +36,7 @@ object Store {
 
     fun clear(ctx: Context) {
         Offline.wipe(ctx.filesDir)
+        QuickAccess.wipe(ctx)
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit { clear() }
     }
 }
