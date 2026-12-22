@@ -48,7 +48,7 @@ Telegram-бот @MyWeatherOpenMeteobot на Python 3 + aiogram 3. Погода �
   только для устройств `/app full` (иначе 403; `POST /api/v1/logout` — телефон отключается сам, любой уровень), через те же хранилища и `handlers.places.rename_everywhere`, каждое
   дублируется в чат «📱 Из приложения: …»),
   `push.py` (push в приложение через FCM HTTP v1, JWT сервисного аккаунта подписывается `cryptography`; выключено без
-  `FCM_CREDENTIALS`. **Всё, что бот шлёт сам, — через `push.send(bot, uid, text, kind, key)`** (Telegram + push на
+  `FCM_CREDENTIALS`. **Всё, что бот шлёт сам, — через `push.send(bot, uid, text, kind, key)`** (сначала push, потом Telegram: `feed_first`/`told` — при повторе после сбоя Telegram второй push не уходит; временный сбой FCM — повторы `RETRY_DELAYS`; push на
   телефоны этого чата): виды `alert`/`sub`/`trip`/`report`/`backup`/`action`/`test`, ночью 23–7 по Киеву — без звука;
   полная рассылка с графиками идёт в push краткой сводкой; текст push режется по байтам (`push.PUSH_BYTES`, FCM — до 4096 байт); FCM-токен телефона — `POST /api/v1/push`, хранится в записи
   устройства `fcm`; «UNREGISTERED» от FCM — токен удаляется; `/app test` — пробный push только на телефоны этого чата; каждое такое сообщение ещё и пишется в ленту приложения
