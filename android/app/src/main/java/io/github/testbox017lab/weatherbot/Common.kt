@@ -34,7 +34,9 @@ import android.content.res.Resources
 import android.os.SystemClock
 import kotlinx.coroutines.flow.drop
 import java.io.IOException
-import java.time.LocalTime
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
@@ -49,7 +51,7 @@ fun errorText(res: Resources, e: Throwable): String = when {
 
 private sealed interface Load<out T> {
     data object Loading : Load<Nothing>
-    data class Ok<T>(val value: T, val at: LocalTime) : Load<T>
+    data class Ok<T>(val value: T, val at: Long) : Load<T>
     data class Failed(val error: Throwable) : Load<Nothing>
 }
 
@@ -59,13 +61,15 @@ private const val STALE_MS = 60_000L
 /**
  * Загрузка с экраном ожидания, ошибкой с кнопкой «Повторить», обновлением жестом вниз и строкой «Обновлено в …».
  * [key] — при его смене данные грузятся заново. При возврате в приложение и по push данные старше минуты
- * перечитываются сами; [live] — по push сразу (лента). Не удалось обновить — остаются прежние с пометкой.
+ * перечитываются сами; [live] — по push сразу (лента). Не удалось обновить — остаются прежние с пометкой, а на
+ * только что открытом экране — последний ответ бота, сохранённый на телефоне.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun <T> Loader(
+    api: Api,
     key: Any?,
-    load: suspend () -> T,
+    load: suspend (Api) -> T,
     live: Boolean = false,
     content: @Composable (T) -> Unit,
 ) {
@@ -77,8 +81,18 @@ fun <T> Loader(
     var loadedAt by remember(key) { mutableLongStateOf(0L) }          // elapsedRealtime, 0 — перечитать
     var failure by remember(key) { mutableStateOf<Throwable?>(null) }  // последнее обновление не удалось
     LaunchedEffect(key, attempt) {
+        if (state is Load.Loading) {
+            val phone = api.saved()
+            try {
+                state = Load.Ok(load(phone), phone.savedAt)
+                refreshing = true       // показали сохранённое, спрашиваем бота
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {    // ещё не сохраняли или формат уже другой — ждём бота
+            }
+        }
         try {
-            state = Load.Ok(load(), LocalTime.now())
+            state = Load.Ok(load(api), System.currentTimeMillis())
             loadedAt = SystemClock.elapsedRealtime()
             failure = null
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -118,9 +132,9 @@ fun <T> Loader(
                 Button(onClick = { state = Load.Loading; attempt++ }) { Text(stringResource(R.string.retry)) }
             }
             is Load.Ok -> Column(Modifier.fillMaxSize()) {
-                val at = stringResource(R.string.updated_at, s.at.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)))
+                val at = stringResource(R.string.updated_at, timeText(s.at))
                 Text(
-                    failure?.let { at + " · " + errorText(res, it) } ?: at,
+                    failure?.let { "⚠️ $at · " + errorText(res, it) } ?: at,
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (failure != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -129,6 +143,15 @@ fun <T> Loader(
             }
         }
     }
+}
+
+/** «14:30», не сегодня — ещё и с датой: сохранённые данные могут быть вчерашними. */
+private fun timeText(at: Long): String {
+    val t = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault())
+    return t.format(
+        if (t.toLocalDate() == LocalDate.now()) DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
+        else DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
+    )
 }
 
 @Composable

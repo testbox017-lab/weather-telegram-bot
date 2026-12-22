@@ -69,7 +69,7 @@ fun FeedTab(api: Api, version: Int, modifier: Modifier, onOpen: (FeedItem) -> Un
             }
         }
         Box(Modifier.fillMaxSize()) {
-            Loader(key = version, load = { api.feed() }, live = true) { first ->
+            Loader(api, key = version, load = { it.feed() }, live = true) { first ->
                 FeedList(api, first, filter, onOpen)
             }
         }

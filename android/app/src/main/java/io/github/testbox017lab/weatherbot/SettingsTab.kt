@@ -106,6 +106,7 @@ private fun PushSection(api: Api, me: Me?) {
                 res.getString(R.string.push_no_link)
             }
         },
+        probe = api::pushTest,
     )
 }
 

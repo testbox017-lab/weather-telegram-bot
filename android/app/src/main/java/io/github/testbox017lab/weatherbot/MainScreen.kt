@@ -60,7 +60,8 @@ class Editing(val runner: ActionRunner?, val version: Int)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(conn: Connection, onLogout: () -> Unit, opened: PushMessage? = null, onOpened: () -> Unit = {}) {
-    val api = remember(conn) { Api(conn) }
+    val app = LocalContext.current.applicationContext
+    val api = remember(conn) { Api(conn, Offline(Offline.dir(app.filesDir), conn.token)) }
     var tab by rememberSaveable { mutableTabState() }
     var target by remember { mutableStateOf<Place?>(null) }        // открыть погоду этого места
     var message by remember { mutableStateOf<PushMessage?>(null) }  // показать текст сообщения
