@@ -195,4 +195,16 @@
     <string name="upd_mb">%1$.1f МБ</string>
     <string name="upd_banner">⬆️ Вийшла версія застосунку %1$s</string>
     <string name="upd_open">Відкрити</string>
+    <string name="quick_tile">Погода</string>
+    <string name="quick_add">➕ Плитка у шторку</string>
+    <string name="quick_hint">На плитці видно стан без запуску додатка. Довге натискання на значок додатка відкриває швидкі переходи.</string>
+    <string name="quick_added">Плитку додано у шторку.</string>
+    <string name="quick_already">Плитка вже є у шторці.</string>
+    <string name="quick_manual">Додайте плитку вручну: відкрийте шторку, натисніть ✏️ і перетягніть плитку додатка.</string>
+    <string name="quick_not_linked">не підключено</string>
+    <string name="quick_offline">немає зв\'язку</string>
+    <string name="quick_at">станом на %1$s</string>
+    <string name="quick_loading">%1$s, оновлюю…</string>
+    <string name="quick_stale">⚠️ дані за %1$s</string>
+    <string name="tile_no_place">Виберіть місце</string>
 </resources>

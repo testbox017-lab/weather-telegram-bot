@@ -195,4 +195,16 @@
     <string name="upd_mb">%1$.1f MB</string>
     <string name="upd_banner">⬆️ App version %1$s is out</string>
     <string name="upd_open">Open</string>
+    <string name="quick_tile">Weather</string>
+    <string name="quick_add">➕ Quick settings tile</string>
+    <string name="quick_hint">The tile shows the current state without opening the app. Long-press the app icon for shortcuts.</string>
+    <string name="quick_added">The tile has been added.</string>
+    <string name="quick_already">The tile is already there.</string>
+    <string name="quick_manual">Add the tile yourself: open quick settings, tap ✏️ and drag the app tile in.</string>
+    <string name="quick_not_linked">not connected</string>
+    <string name="quick_offline">no connection</string>
+    <string name="quick_at">as of %1$s</string>
+    <string name="quick_loading">%1$s, updating…</string>
+    <string name="quick_stale">⚠️ data as of %1$s</string>
+    <string name="tile_no_place">Choose a place</string>
 </resources>
