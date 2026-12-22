@@ -23,6 +23,7 @@ class SnoozeReceiver : BroadcastReceiver() {
                 val am = ctx.getSystemService(AlarmManager::class.java)
                 am.set(AlarmManager.RTC, System.currentTimeMillis() + SNOOZE_MS, pending(ctx, ACTION_REPEAT, data, key))
             }
+            // пока ждали, пришло более новое предупреждение для того же места — старое не показываем (Push.show)
             ACTION_REPEAT -> Push.show(ctx, data)
         }
     }

@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -26,8 +27,16 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import android.content.res.Resources
+import android.os.SystemClock
+import kotlinx.coroutines.flow.drop
 import java.io.IOException
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 /** Понятный текст ошибки: телефон не узнан / лимит Funnel / Funnel выключен / нет связи / прочее. */
 fun errorText(res: Resources, e: Throwable): String = when {
@@ -40,34 +49,56 @@ fun errorText(res: Resources, e: Throwable): String = when {
 
 private sealed interface Load<out T> {
     data object Loading : Load<Nothing>
-    data class Ok<T>(val value: T) : Load<T>
+    data class Ok<T>(val value: T, val at: LocalTime) : Load<T>
     data class Failed(val error: Throwable) : Load<Nothing>
 }
 
+/** Данные старше этого перечитываются при возврате в приложение и по push. */
+private const val STALE_MS = 60_000L
+
 /**
- * Загрузка с экраном ожидания, ошибкой с кнопкой «Повторить» и обновлением жестом вниз.
- * [key] — при его смене данные грузятся заново.
+ * Загрузка с экраном ожидания, ошибкой с кнопкой «Повторить», обновлением жестом вниз и строкой «Обновлено в …».
+ * [key] — при его смене данные грузятся заново. При возврате в приложение и по push данные старше минуты
+ * перечитываются сами; [live] — по push сразу (лента). Не удалось обновить — остаются прежние с пометкой.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun <T> Loader(
     key: Any?,
     load: suspend () -> T,
+    live: Boolean = false,
     content: @Composable (T) -> Unit,
 ) {
     val res = LocalResources.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     var state by remember(key) { mutableStateOf<Load<T>>(Load.Loading) }
     var refreshing by remember(key) { mutableStateOf(false) }
     var attempt by remember(key) { mutableIntStateOf(0) }
+    var loadedAt by remember(key) { mutableLongStateOf(0L) }          // elapsedRealtime, 0 — перечитать
+    var failure by remember(key) { mutableStateOf<Throwable?>(null) }  // последнее обновление не удалось
     LaunchedEffect(key, attempt) {
-        state = try {
-            Load.Ok(load())
+        try {
+            state = Load.Ok(load(), LocalTime.now())
+            loadedAt = SystemClock.elapsedRealtime()
+            failure = null
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            Load.Failed(e)
+            if (state is Load.Ok) failure = e else state = Load.Failed(e)
         }
         refreshing = false
+    }
+    fun stale() = loadedAt == 0L || SystemClock.elapsedRealtime() - loadedAt > STALE_MS
+    LifecycleResumeEffect(key) {
+        if (state !is Load.Loading && stale()) attempt++
+        onPauseOrDispose {}
+    }
+    LaunchedEffect(key) {
+        Live.pushes.drop(1).collect {
+            // в фоне сеть не трогаем: перечитаем при возврате
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) loadedAt = 0L
+            else if (live || stale()) attempt++
+        }
     }
     PullToRefreshBox(
         isRefreshing = refreshing,
@@ -86,7 +117,16 @@ fun <T> Loader(
                 Text(errorText(res, s.error), textAlign = TextAlign.Center)
                 Button(onClick = { state = Load.Loading; attempt++ }) { Text(stringResource(R.string.retry)) }
             }
-            is Load.Ok -> content(s.value)
+            is Load.Ok -> Column(Modifier.fillMaxSize()) {
+                val at = stringResource(R.string.updated_at, s.at.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)))
+                Text(
+                    failure?.let { at + " · " + errorText(res, it) } ?: at,
+                    Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (failure != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Box(Modifier.weight(1f)) { content(s.value) }
+            }
         }
     }
 }

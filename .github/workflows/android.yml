@@ -77,6 +77,9 @@ jobs:
         run: |
           next() {  # последний тег с префиксом $1 + 1 в patch, без тегов — 1.0.0
             local last
+            # этот коммит уже выпущен (перезапуск после сбоя на полпути) — тот же номер, шаг выпуска его пропустит
+            last=$(git tag -l "$1[0-9]*" --contains "$GITHUB_SHA" | sed "s/^$1//" | sort -V | tail -1)
+            if [ -n "$last" ]; then echo "$last"; return; fi
             last=$(git tag -l "$1*" | sed "s/^$1//" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
             if [ -z "$last" ]; then echo 1.0.0; else IFS=. read -r a b c <<< "$last"; echo "$a.$b.$((c + 1))"; fi
           }
@@ -137,7 +140,7 @@ jobs:
         run: |
           v=${{ steps.ver.outputs.version }}
           if gh release view "app-v$v" >/dev/null 2>&1; then
-            gh release upload "app-v$v" out/* --clobber
+            echo "app-v$v уже выпущен"
           else
             gh release create "app-v$v" out/* --target "$GITHUB_SHA" --title "Приложение $v" --latest \
               --notes "APK для установки вручную. В приложении: Настройки → 🔄 Проверить обновления."
@@ -146,7 +149,9 @@ jobs:
         run: |
           fv=${{ steps.ver.outputs.funnel }}
           if gh release view "funnel-v$fv" >/dev/null 2>&1; then
-            gh release upload "funnel-v$fv" out-funnel/* --clobber
+            echo "funnel-v$fv уже выпущен"
+            gh release download "funnel-v$fv" --pattern "weather-funnel-$fv.apk" --output out-funnel-latest/weather-funnel.apk --clobber
+            (cd out-funnel-latest && sha256sum weather-funnel.apk > weather-funnel.apk.sha256)
           else
             gh release create "funnel-v$fv" out-funnel/* --target "$GITHUB_SHA" --title "Погода · Funnel $fv" \
               --latest=false \

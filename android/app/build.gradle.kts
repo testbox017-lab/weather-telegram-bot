@@ -98,6 +98,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    testOptions { unitTests.isReturnDefaultValues = true }   // OkHttp пишет в android.util.Log
+
     lint {
         abortOnError = true
         checkReleaseBuilds = false
@@ -130,11 +132,13 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
     implementation("androidx.core:core-ktx:1.20.0")
+    implementation("com.squareup.okhttp3:okhttp:5.5.1")   // сеть: отмена запросов и срок на каждый
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation("com.google.zxing:core:3.4.1")   // «QR из фото»; та же версия, что тянет zxing-embedded
     implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
     implementation("com.google.firebase:firebase-messaging")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver3:5.5.1")
     testImplementation("org.json:json:20261213")   // настоящий org.json вместо заглушки android.jar
 }

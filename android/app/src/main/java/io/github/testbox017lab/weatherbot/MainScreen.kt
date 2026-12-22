@@ -4,7 +4,16 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Card
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
@@ -77,7 +86,8 @@ fun MainScreen(conn: Connection, onLogout: () -> Unit, opened: PushMessage? = nu
     val snackbar = remember { SnackbarHostState() }
     var version by remember { mutableIntStateOf(0) }
     var canEdit by remember { mutableStateOf(false) }
-    LaunchedEffect(conn, version) {
+    var resumes by remember { mutableIntStateOf(0) }  // права могли поменять в боте, пока приложение было свёрнуто
+    LaunchedEffect(conn, version, resumes) {
         canEdit = runCatching { api.me().level == "full" }.getOrDefault(canEdit)
     }
     val runner = rememberActionRunner(snackbar) { version++ }
@@ -91,6 +101,16 @@ fun MainScreen(conn: Connection, onLogout: () -> Unit, opened: PushMessage? = nu
         Push.createChannels(ctx)
         WeatherWidget.updateAll(ctx)  // виджет — свежая сводка при каждом запуске приложения
         Push.register(ctx)
+    }
+    var update by remember { mutableStateOf<String?>(null) }       // вышла новая версия — карточка раз в сутки
+    var showUpdates by remember { mutableStateOf(false) }          // «Обновить» на карточке: раздел «Обновления»
+    LaunchedEffect(resumes) {
+        if (resumes > 1) Push.retry(ctx)  // первый раз токен отправляет register выше
+        Updater.dailyCheck(ctx)?.let { update = it }
+    }
+    LifecycleResumeEffect(Unit) {
+        resumes++
+        onPauseOrDispose {}
     }
     val editing = Editing(if (canEdit) runner else null, version)
     Scaffold(
@@ -109,17 +129,35 @@ fun MainScreen(conn: Connection, onLogout: () -> Unit, opened: PushMessage? = nu
             }
         },
     ) { inner ->
-        val m = Modifier.padding(inner)
-        when (Tab.entries[tab]) {
-            Tab.WEATHER -> WeatherTab(api, editing, m, target) { target = null }
-            Tab.FEED -> FeedTab(api, feedVersion, m, openItem)
-            Tab.ALERTS -> AlertsTab(api, editing, m)
-            Tab.SUBS -> SubsTab(api, editing, m)
-            Tab.TRIPS -> TripsTab(api, m)
-            Tab.SETTINGS -> SettingsTab(api, conn, onLogout, m)
+        Column(Modifier.padding(inner).consumeWindowInsets(inner)) {
+            update?.let { v ->
+                UpdateCard(v, onOpen = { update = null; showUpdates = true; tab = Tab.SETTINGS.ordinal }, onLater = { update = null })
+            }
+            val m = Modifier.weight(1f)
+            when (Tab.entries[tab]) {
+                Tab.WEATHER -> WeatherTab(api, editing, m, target) { target = null }
+                Tab.FEED -> FeedTab(api, feedVersion, m, openItem)
+                Tab.ALERTS -> AlertsTab(api, editing, m)
+                Tab.SUBS -> SubsTab(api, editing, m)
+                Tab.TRIPS -> TripsTab(api, m)
+                Tab.SETTINGS -> SettingsTab(api, conn, onLogout, m, showUpdates) { showUpdates = false }
+            }
         }
     }
     message?.let { msg -> MessageDialog(msg) { message = null } }
+}
+
+@Composable
+private fun UpdateCard(version: String, onOpen: () -> Unit, onLater: () -> Unit) {
+    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Column(Modifier.padding(start = 16.dp, top = 12.dp, end = 8.dp)) {
+            Text(stringResource(R.string.update_found, BuildConfig.VERSION_NAME, version))
+            Row(Modifier.align(Alignment.End)) {
+                TextButton(onClick = onLater) { Text(stringResource(R.string.later)) }
+                TextButton(onClick = onOpen) { Text(stringResource(R.string.update_open)) }
+            }
+        }
+    }
 }
 
 private fun mutableTabState() = androidx.compose.runtime.mutableIntStateOf(Tab.WEATHER.ordinal)

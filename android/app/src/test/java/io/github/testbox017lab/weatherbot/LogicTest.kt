@@ -24,6 +24,22 @@ class LogicTest {
     }
 
     @Test
+    fun brokenAddressIsRejected() {
+        for (url in listOf("http://a.ts.net:99999", "http://", "http://a b", "")) {
+            assertNull(Connection.fromQr("""{"v":1,"url":"$url","f":"$url","token":"t"}""", funnel = false))
+        }
+        assertNull(Connection.parse("weatherbot://link?u=http%3A%2F%2Fa.ts.net%3A99999&t=abc", funnel = false))
+    }
+
+    @Test
+    fun lateNotificationDoesNotReplaceNewer() {
+        assertTrue(isOutdated(sent = 100, last = 200))
+        assertFalse(isOutdated(sent = 200, last = 200))   // «Отложить на час» показывает то же самое ещё раз
+        assertFalse(isOutdated(sent = 300, last = 200))
+        assertFalse(isOutdated(sent = 0, last = 200))     // без времени — показываем
+    }
+
+    @Test
     fun oneQrForBothApps() {
         val qr = """{"v":1,"url":"http://vps.t.ts.net:8085","f":"https://vps.t.ts.net/","token":"abc"}"""
         assertEquals(Connection("http://vps.t.ts.net:8085", "abc"), Connection.fromQr(qr, funnel = false))

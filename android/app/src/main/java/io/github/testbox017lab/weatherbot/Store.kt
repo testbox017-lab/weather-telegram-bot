@@ -18,8 +18,18 @@ object Store {
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit {
             putString("url", c.url)
             putString("token", c.token)
+            remove("rejected")
         }
     }
+
+    /** Бот больше не узнаёт [c] (401): забыть подключение и запомнить причину для экрана подключения.
+     *  Настройки приложения остаются. Если телефон уже подключили заново — ничего не делаем. */
+    fun reject(ctx: Context, c: Connection) {
+        if (load(ctx) != c) return
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit { clear(); putBoolean("rejected", true) }
+    }
+
+    fun rejected(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean("rejected", false)
 
     fun clear(ctx: Context) {
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit { clear() }

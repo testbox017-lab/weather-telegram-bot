@@ -4,12 +4,12 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import androidx.core.content.edit
 import androidx.core.net.toUri
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import okhttp3.Request
+import okhttp3.Response
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
+import java.io.IOException
 import java.security.MessageDigest
 
 /**
@@ -23,6 +23,9 @@ object Updater {
     private const val REPO = "https://github.com/testbox017-lab/weather-telegram-bot"
     private val TAG = if (BuildConfig.FUNNEL) "funnel-v" else "app-v"
     private val APK = if (BuildConfig.FUNNEL) "weather-funnel-" else "weather-app-"
+    private const val CHECK_TIMEOUT = 20L
+    private const val DOWNLOAD_TIMEOUT = 600L
+    private const val DAY_MS = 24 * 60 * 60 * 1000L
 
     class NotReady : Exception("release assets are not uploaded yet")
     class BadHash : Exception("sha256 mismatch")
@@ -31,31 +34,31 @@ object Updater {
     suspend fun latest(): String? = if (BuildConfig.FUNNEL) latestFunnel() else latestApp()
 
     /** funnel-version.txt из выпуска funnel-latest (переадресация на хранилище GitHub — по GET она работает). */
-    private suspend fun latestFunnel(): String? = withContext(Dispatchers.IO) {
-        val http = URL("$REPO/releases/download/funnel-latest/funnel-version.txt").openConnection() as HttpURLConnection
-        http.connectTimeout = 10_000
-        http.readTimeout = 15_000
-        try {
-            if (http.responseCode != 200) return@withContext null
-            http.inputStream.bufferedReader().use { it.readText() }.trim().takeIf { it.matches(Regex("""\d+\.\d+\.\d+""")) }
-        } finally {
-            http.disconnect()
+    private suspend fun latestFunnel(): String? {
+        val request = Request.Builder().url("$REPO/releases/download/funnel-latest/funnel-version.txt").build()
+        return Http.call(request, CHECK_TIMEOUT) { r ->
+            if (r.isSuccessful) r.body.string().trim().takeIf { it.matches(Regex("""\d+\.\d+\.\d+""")) } else null
         }
     }
 
-    private suspend fun latestApp(): String? = withContext(Dispatchers.IO) {
-        val http = URL("$REPO/releases/latest").openConnection() as HttpURLConnection
-        http.instanceFollowRedirects = false
-        http.requestMethod = "HEAD"
-        http.connectTimeout = 10_000
-        http.readTimeout = 15_000
-        try {
-            http.responseCode
-            val location = http.getHeaderField("Location") ?: return@withContext null
-            Regex("""/tag/app-v(\d+\.\d+\.\d+)$""").find(location)?.groupValues?.get(1)
-        } finally {
-            http.disconnect()
+    private suspend fun latestApp(): String? {
+        val request = Request.Builder().url("$REPO/releases/latest").head().build()
+        return Http.call(request, CHECK_TIMEOUT, redirects = false) { r ->
+            r.header("Location")?.let { Regex("""/tag/app-v(\d+\.\d+\.\d+)$""").find(it) }?.groupValues?.get(1)
         }
+    }
+
+    /** Раз в сутки при открытии приложения: номер новой версии для карточки-напоминания или null. В фоне не проверяем. */
+    suspend fun dailyCheck(ctx: Context): String? {
+        val prefs = ctx.getSharedPreferences("updates", Context.MODE_PRIVATE)
+        if (System.currentTimeMillis() - prefs.getLong("checked", 0) in 0 until DAY_MS) return null
+        val latest = try {
+            latest()
+        } catch (_: IOException) {
+            return null  // нет связи — проверим при следующем открытии
+        }
+        prefs.edit { putLong("checked", System.currentTimeMillis()) }
+        return latest?.takeIf { isNewer(it, BuildConfig.VERSION_NAME) }
     }
 
     /** a новее b? Сравниваем только числа «x.y.z» (суффикс -debug не мешает). */
@@ -70,31 +73,25 @@ object Updater {
         return false
     }
 
-    private fun fetch(url: String): HttpURLConnection {
-        val http = URL(url).openConnection() as HttpURLConnection
-        http.connectTimeout = 15_000
-        http.readTimeout = 60_000
-        if (http.responseCode == 404) {
-            http.disconnect()
-            throw NotReady()          // тег уже есть, а APK ещё собирается
+    private suspend fun <T> fetch(url: String, timeout: Long, read: (Response) -> T): T =
+        Http.call(Request.Builder().url(url).build(), timeout) { r ->
+            if (r.code == 404) throw NotReady()          // тег уже есть, а APK ещё собирается
+            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+            read(r)
         }
-        return http
-    }
 
-    /** Скачать APK версии [version] в кэш и проверить sha256. */
-    suspend fun download(ctx: Context, version: String): File = withContext(Dispatchers.IO) {
+    /** Скачать APK версии [version] в кэш и проверить sha256. [onProgress] — скачано и всего, байт. */
+    suspend fun download(ctx: Context, version: String, onProgress: (Long, Long) -> Unit): File {
         val base = "$REPO/releases/download/$TAG$version/$APK$version.apk"
-        val expected = fetch("$base.sha256").let { http ->
-            try { http.inputStream.bufferedReader().readText().trim().split(Regex("\\s+")).first().lowercase() }
-            finally { http.disconnect() }
-        }
+        val expected = fetch("$base.sha256", CHECK_TIMEOUT) { it.body.string().trim().split(Regex("\\s+")).first().lowercase() }
         val dir = File(ctx.cacheDir, "updates").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
         val file = File(dir, "$APK$version.apk")
         val digest = MessageDigest.getInstance("SHA-256")
-        val http = fetch(base)
-        try {
-            http.inputStream.use { input ->
+        fetch(base, DOWNLOAD_TIMEOUT) { r ->
+            val total = r.body.contentLength()
+            var done = 0L
+            r.body.byteStream().use { input ->
                 file.outputStream().use { out ->
                     val buf = ByteArray(64 * 1024)
                     while (true) {
@@ -102,18 +99,18 @@ object Updater {
                         if (n < 0) break
                         digest.update(buf, 0, n)
                         out.write(buf, 0, n)
+                        done += n
+                        onProgress(done, total)
                     }
                 }
             }
-        } finally {
-            http.disconnect()
         }
         val actual = digest.digest().joinToString("") { "%02x".format(it) }
         if (actual != expected) {
             file.delete()
             throw BadHash()
         }
-        file
+        return file
     }
 
     /** Разрешено ли приложению ставить APK; если нет — открыть настройку и вернуть false. */

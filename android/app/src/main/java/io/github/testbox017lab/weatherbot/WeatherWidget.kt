@@ -14,10 +14,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
+import java.time.LocalDate
 import java.time.OffsetDateTime
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 /**
  * Виджет погоды на главном экране (RemoteViews). Обновляет его система раз в 30 минут (updatePeriodMillis) —
@@ -63,16 +61,31 @@ class WeatherWidget : AppWidgetProvider() {
         private suspend fun refresh(ctx: Context, manager: AppWidgetManager, ids: IntArray) {
             val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val conn = Store.load(ctx)
+            if (conn != null) {  // видно, что нажатие 🔄 сработало
+                val loading = RemoteViews(ctx.packageName, R.layout.widget_weather)
+                loading.setTextViewText(R.id.widget_updated, ctx.getString(R.string.widget_loading))
+                ids.forEach { manager.partiallyUpdateAppWidget(it, loading) }
+            }
             val views = if (conn == null) {
                 prefs.edit { remove(KEY) }
                 message(ctx, ctx.getString(R.string.widget_connect))
             } else {
                 try {
-                    val raw = withTimeout(9_000) { Api(conn).widgetRaw() }
+                    val raw = withTimeout(20_000) { Api(conn).widgetRaw() }
+                    val data = parseWidget(raw)
+                    if (Store.load(ctx) != conn) return updateAll(ctx)  // пока грузилось, телефон отключили
                     prefs.edit { putString(KEY, raw.toString()) }
-                    render(ctx, parseWidget(raw))
+                    render(ctx, data)
                 } catch (e: ApiException) {
-                    if (e.code == 404) message(ctx, ctx.getString(R.string.widget_no_place)) else cached(ctx, prefs.getString(KEY, null))
+                    when (e.code) {
+                        401 -> {  // телефон отключён в боте — больше не спрашиваем
+                            Store.reject(ctx, conn)
+                            prefs.edit { remove(KEY) }
+                            message(ctx, ctx.getString(R.string.widget_connect))
+                        }
+                        404 -> message(ctx, ctx.getString(R.string.widget_no_place))
+                        else -> cached(ctx, prefs.getString(KEY, null))
+                    }
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     cached(ctx, prefs.getString(KEY, null))
                 } catch (e: Exception) {
@@ -113,6 +126,7 @@ class WeatherWidget : AppWidgetProvider() {
             setTextViewText(R.id.widget_updated, updatedTime(w.updated)?.let { ctx.getString(R.string.widget_updated, it) }.orEmpty())
             setTextViewText(R.id.widget_temp, w.temp?.let { "$it°" }.orEmpty())
             setOnClickPendingIntent(R.id.widget_root, openApp(ctx, w.place))
+            setOnClickPendingIntent(R.id.widget_updated, refreshButton(ctx))
             setOnClickPendingIntent(R.id.widget_refresh, refreshButton(ctx))
         }
 
@@ -123,8 +137,7 @@ class WeatherWidget : AppWidgetProvider() {
         }.joinToString(", ")
 
         private fun updatedTime(iso: String): String? = runCatching {
-            OffsetDateTime.parse(iso).atZoneSameInstant(ZoneId.systemDefault())
-                .format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
+            feedTime(OffsetDateTime.parse(iso).toEpochSecond(), LocalDate.now())  // не сегодня — с датой
         }.getOrNull()
     }
 }

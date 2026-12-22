@@ -12,7 +12,8 @@ Tailscale Funnel (по желанию): `tailscale funnel` отдаёт /api/v1 
 «Погода · Funnel», которому не нужен Tailscale на телефоне. tailscaled ставит на такие запросы заголовок
 `Tailscale-Funnel-Request` (подделку снаружи стирает) и пишет настоящий адрес в X-Forwarded-For. Публичные
 запросы: без API_FUNNEL_URL в .env — 403 (выключатель), лимит частоты на IP и лимит неверных токенов (429),
-токен из QR — только для обмена на постоянный (POST /api/v1/link) и только 10 минут.
+токен из QR — только для обмена на постоянный (POST /api/v1/link) и только 10 минут. Токен обычного приложения
+(первый запрос пришёл прямо по Tailscale) через Funnel не принимается. API_FUNNEL_ACTIONS=0 — из интернета только просмотр.
 
 Изменения (POST, тело JSON) идут через те же хранилища и функции, что кнопки бота, и только для устройств
 уровня "full" (/app full), иначе 403. Каждое изменение дублируется в чат с пометкой «📱 Из приложения» —
@@ -67,9 +68,21 @@ def funnel_url_from_env(env: dict | None = None) -> str:
     return url if url.startswith("https://") else ""
 
 
+def funnel_actions(env: dict | None = None) -> bool:
+    """Можно ли менять что-то через Funnel. API_FUNNEL_ACTIONS=0 (false/no/off) — из интернета только просмотр."""
+    raw = ((os.environ if env is None else env).get("API_FUNNEL_ACTIONS") or "").strip().lower()
+    return raw not in ("0", "false", "no", "off")
+
+
 def is_public(request: web.Request) -> bool:
     """Запрос пришёл из интернета через Tailscale Funnel (заголовок ставит tailscaled, снаружи его не подделать)."""
     return FUNNEL_HEADER in request.headers
+
+
+def via(request: web.Request) -> str:
+    """"web" — через https tailscaled (Funnel или тот же адрес изнутри tailnet, если на телефоне включён Tailscale:
+    X-Forwarded-Host tailscaled ставит и там), "net" — прямо на порт API по Tailscale."""
+    return "web" if is_public(request) or "X-Forwarded-Host" in request.headers else "net"
 
 
 def client_ip(request: web.Request) -> str:
@@ -102,21 +115,25 @@ class Limiter:
         return table.setdefault(ip, deque())
 
     def allow(self, ip: str) -> bool:
-        """Учесть запрос; False — слишком часто или слишком много неверных токенов с этого адреса."""
+        """Учесть запрос; False — слишком часто."""
         now = self.clock()
-        bad = self._bad.get(ip)
-        if bad is not None:
-            self._trim(bad, now, self.BAD_WINDOW)
-            if not bad:
-                del self._bad[ip]
-            elif len(bad) >= self.BAD:
-                return False
         q = self._queue(self._hits, ip)
         self._trim(q, now, self.RATE_WINDOW)
         if len(q) >= self.RATE:
             return False
         q.append(now)
         return True
+
+    def blocked(self, ip: str) -> bool:
+        """С этого адреса слишком много неверных токенов? Верный токен проходит и отсюда: иначе приложение
+        с отозванным токеном закрыло бы дорогу новому QR."""
+        bad = self._bad.get(ip)
+        if bad is None:
+            return False
+        self._trim(bad, self.clock(), self.BAD_WINDOW)
+        if not bad:
+            del self._bad[ip]
+        return len(bad) >= self.BAD
 
     def failed(self, ip: str) -> None:
         """Неверный токен с этого адреса."""
@@ -153,8 +170,17 @@ async def auth_middleware(request: web.Request, handler):
     if rec is not None and public and "qr_until" in rec and not (
             request.path == LINK_PATH and AppTokens.qr_valid(rec)):
         rec = None  # токен из QR через интернет — только для обмена и недолго
+    if rec is None and request.path == LINK_PATH:
+        again = tokens.linked(token, client_ip(request))  # ответ на обмен потерялся — телефон повторяет
+        if again:
+            return web.json_response({"ok": True, "token": again})
+    if rec is not None and "qr_until" not in rec and tokens.bind(token, via(request)) == "net" and public:
+        rec = None  # токен обычного приложения (Tailscale) из интернета не принимаем
     if rec is None:
         if public:
+            if limiter.blocked(ip):
+                logging.warning("api: Funnel — много неверных токенов с %s", ip)
+                return _error(429, "too many requests")
             limiter.failed(ip)
         return _error(401, "unauthorized")
     tokens.touch(token)
@@ -203,7 +229,8 @@ async def health(request: web.Request) -> web.Response:
 async def me(request: web.Request) -> web.Response:
     rec = request[RECORD_KEY]
     p = core.prefs.get(rec["user"])
-    return web.json_response({"user": rec["user"], "device": rec["name"], "level": rec.get("level", "read"),
+    level = "full" if _can_write(request) else "read"
+    return web.json_response({"user": rec["user"], "device": rec["name"], "level": level,
                               "funnel": is_public(request),
                               "lang": p["lang"], "model": p["model"], "api": VERSION,
                               "push": bool(rec.get("fcm")) and push.fcm is not None,
@@ -310,10 +337,14 @@ class Fail(Exception):
         self.status, self.error = status, error
 
 
+def _can_write(request: web.Request) -> bool:
+    return request[RECORD_KEY].get("level") == "full" and (not is_public(request) or funnel_actions())
+
+
 def write(handler):
     """POST-обработчик изменений: проверка уровня, разбор JSON, ответ и дубль в Telegram."""
     async def wrapped(request: web.Request) -> web.Response:
-        if request[RECORD_KEY].get("level") != "full":
+        if not _can_write(request):
             return _error(403, "read only")
         try:
             body = await request.json()
@@ -325,9 +356,19 @@ def write(handler):
             message, extra = await handler(_user(request), body)
         except Fail as e:
             return _error(e.status, e.error)
-        await _notify(request, message)
+        _background(_notify(request, message))  # ответ телефону не ждёт Telegram
         return web.json_response({"ok": True, "message": message, **extra})
     return wrapped
+
+
+_tasks: set[asyncio.Task] = set()  # ссылки на фоновые задачи, иначе их может собрать GC
+
+
+def _background(coro) -> None:
+    """Сообщения в Telegram — в фоне. Язык и настройки пользователя задача берёт из текущего контекста (копия)."""
+    task = asyncio.create_task(coro)
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
 
 
 async def _notify(request: web.Request, message: str) -> None:
@@ -372,21 +413,24 @@ async def register_push(request: web.Request) -> web.Response:
     return web.json_response({"ok": True, "enabled": push.fcm is not None})
 
 
+async def _delete_qr(bot, chat_id: int, message_id: int) -> None:
+    try:
+        await bot.delete_message(chat_id=chat_id, message_id=message_id)
+    except Exception:
+        logging.warning("api: QR %s:%s не удалось удалить", chat_id, message_id)
+    core.app_qr.done(chat_id, message_id)
+
+
 async def link(request: web.Request) -> web.Response:
     """Приложение сразу после сканирования меняет токен из QR на постоянный: токен из QR перестаёт работать,
     а сообщение с QR в чате удаляется сразу (не ждёт 5 минут). Уже постоянный токен возвращается как есть."""
-    result = request.app[TOKEN_KEY].link(_bearer(request))
+    result = request.app[TOKEN_KEY].link(_bearer(request), client_ip(request))
     if result is None:
         return _error(401, "unauthorized")
     token, _rec, msg = result
     bot = request.app.get(BOT_KEY)
     if msg and bot is not None:
-        chat_id, message_id = msg
-        try:
-            await bot.delete_message(chat_id=chat_id, message_id=message_id)
-        except Exception:
-            logging.warning("api: QR %s:%s не удалось удалить", chat_id, message_id)
-        core.app_qr.done(chat_id, message_id)
+        _background(_delete_qr(bot, *msg))
     return web.json_response({"ok": True, "token": token})
 
 
@@ -399,7 +443,7 @@ async def logout(request: web.Request) -> web.Response:
     uid = rec["user"]
     if not request.app[TOKEN_KEY].list(uid):
         core.app_feed.clear(uid)
-    await _notify(request, _("📴 Устройство «{name}» отключено", name=rec["name"]))
+    _background(_notify(request, _("📴 Устройство «{name}» отключено", name=rec["name"])))
     return web.json_response({"ok": True})
 
 

@@ -39,15 +39,17 @@ import kotlinx.coroutines.launch
  * Первый запуск: QR-код или ссылка из /app add → обмен токена на постоянный (/link) → сохранить.
  * Способы: камера; «📋 Вставить ссылку» (ссылка под QR, если бот прислал его на этот же телефон);
  * «🖼 QR из фото» (снимок экрана); нажатие на ссылку weatherbot://link (приходит как [pending]).
- * Все идут через одну функцию connect — проверки одинаковые.
+ * [rejected] — бот перестал узнавать телефон: показываем причину. Все идут через одну функцию connect — проверки одинаковые.
  */
 @Composable
-fun ConnectScreen(pending: String? = null, onPendingUsed: () -> Unit = {}, onConnected: (Connection) -> Unit) {
+fun ConnectScreen(
+    rejected: Boolean = false, pending: String? = null, onPendingUsed: () -> Unit = {}, onConnected: (Connection) -> Unit,
+) {
     val ctx = LocalContext.current
     val res = LocalResources.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf(if (rejected) res.getString(R.string.err_unauthorized) else null) }
     val prompt = stringResource(R.string.connect_scan_prompt)
 
     fun connect(raw: String) {

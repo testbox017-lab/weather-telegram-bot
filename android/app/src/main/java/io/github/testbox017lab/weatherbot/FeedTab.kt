@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
@@ -19,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,9 +52,9 @@ enum class FeedFilter(val title: Int) {
 }
 
 /**
- * Вкладка «Сообщения»: всё, что бот присылал сам (до 300 последних), сначала новые — как чат в Telegram,
- * с фильтром по виду. Нажатие: есть место — погода там, нет — полный текст. [version] растёт, когда нажали
- * уведомление, — лента перечитывается.
+ * Вкладка «Сообщения»: всё, что бот присылал сам (до 300 последних), как чат в Telegram: новые снизу, старые —
+ * листать вверх; с фильтром по виду. Нажатие: есть место — погода там, нет — полный текст. [version] растёт, когда нажали
+ * уведомление, — лента перечитывается; новый push тоже сразу её обновляет.
  */
 @Composable
 fun FeedTab(api: Api, version: Int, modifier: Modifier, onOpen: (FeedItem) -> Unit) {
@@ -67,7 +69,7 @@ fun FeedTab(api: Api, version: Int, modifier: Modifier, onOpen: (FeedItem) -> Un
             }
         }
         Box(Modifier.fillMaxSize()) {
-            Loader(key = version, load = { api.feed() }) { first ->
+            Loader(key = version, load = { api.feed() }, live = true) { first ->
                 FeedList(api, first, filter, onOpen)
             }
         }
@@ -86,8 +88,14 @@ private fun FeedList(api: Api, first: Feed, filter: FeedFilter, onOpen: (FeedIte
         return
     }
     val today = LocalDate.now()
+    val list = rememberLazyListState()
+    LaunchedEffect(shown.firstOrNull()?.id) {
+        if (list.firstVisibleItemIndex <= 1) list.scrollToItem(0)  // читаем последние — показать и новое
+    }
     LazyColumn(
         Modifier.fillMaxSize(),
+        state = list,
+        reverseLayout = true,
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
