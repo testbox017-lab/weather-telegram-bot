@@ -56,6 +56,16 @@ object Push {
     const val EXTRA_LON = "push_lon"
     const val EXTRA_NAME = "push_name"
 
+    /** Значок вида в списке переключателей (в названии канала Android его нет). */
+    fun icon(kind: String) = when (kind) {
+        "sub" -> "📬"
+        "trip" -> "🧳"
+        "report" -> "📋"
+        "backup" -> "💾"
+        "action" -> "🧰"
+        else -> "🚨"
+    }
+
     fun channelName(kind: String) = when (kind) {
         "alert" -> R.string.channel_alert
         "sub" -> R.string.channel_sub

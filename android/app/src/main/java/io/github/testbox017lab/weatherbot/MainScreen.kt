@@ -2,6 +2,17 @@ package io.github.testbox017lab.weatherbot
 
 import android.Manifest
 import android.content.pm.PackageManager
+import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TopAppBar
+import androidx.compose.ui.text.font.FontWeight
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -15,14 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -38,23 +41,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 
-private enum class Tab(val title: Int, val icon: ImageVector) {
-    WEATHER(R.string.tab_weather, Icons.Filled.Home),
-    FEED(R.string.tab_feed, Icons.Filled.Email),
-    ALERTS(R.string.tab_alerts, Icons.Filled.Warning),
-    SUBS(R.string.tab_subs, Icons.Filled.Notifications),
-    TRIPS(R.string.tab_trips, Icons.Filled.DateRange),
-    SETTINGS(R.string.tab_settings, Icons.Filled.Settings),
+private enum class Tab(val title: Int, val icon: String) {
+    WEATHER(R.string.tab_weather, "🌤"),
+    FEED(R.string.tab_feed, "📜"),
+    ALERTS(R.string.tab_alerts, "🚨"),
+    SUBS(R.string.tab_subs, "📬"),
+    TRIPS(R.string.tab_trips, "🧳"),
+    SETTINGS(R.string.tab_settings, "⚙️"),
 }
 
 /** Что нужно вкладкам для изменений: запуск действия (null — телефону разрешён только просмотр) и счётчик,
  *  который растёт после каждого изменения, чтобы списки перезагрузились. */
 class Editing(val runner: ActionRunner?, val version: Int)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(conn: Connection, onLogout: () -> Unit, opened: PushMessage? = null, onOpened: () -> Unit = {}) {
     val api = remember(conn) { Api(conn) }
@@ -103,17 +106,24 @@ fun MainScreen(conn: Connection, onLogout: () -> Unit, opened: PushMessage? = nu
         Push.register(ctx)
     }
     var update by remember { mutableStateOf<String?>(null) }       // вышла новая версия — карточка раз в сутки
-    var showUpdates by remember { mutableStateOf(false) }          // «Обновить» на карточке: раздел «Обновления»
+    var exit by remember { mutableStateOf(false) }
     LaunchedEffect(resumes) {
         if (resumes > 1) Push.retry(ctx)  // первый раз токен отправляет register выше
-        Updater.dailyCheck(ctx)?.let { update = it }
+        AppUpdate.daily(ctx)?.let { update = it }
     }
     LifecycleResumeEffect(Unit) {
         resumes++
         onPauseOrDispose {}
     }
     val editing = Editing(if (canEdit) runner else null, version)
+    if (exit) ExitDialog(onClose = { exit = false }, onLogout = { exit = false; onLogout() })
     Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(Tab.entries[tab].title)) },
+                actions = { TextButton(onClick = { exit = true }) { Text(stringResource(R.string.exit)) } },
+            )
+        },
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             NavigationBar {
@@ -122,7 +132,7 @@ fun MainScreen(conn: Connection, onLogout: () -> Unit, opened: PushMessage? = nu
                         selected = tab == t.ordinal,
                         onClick = { tab = t.ordinal },
                         alwaysShowLabel = false,  // шесть вкладок: подпись только у выбранной, иначе не влезает
-                        icon = { Icon(t.icon, contentDescription = null) },
+                        icon = { Text(t.icon) },
                         label = { Text(stringResource(t.title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     )
                 }
@@ -131,8 +141,9 @@ fun MainScreen(conn: Connection, onLogout: () -> Unit, opened: PushMessage? = nu
     ) { inner ->
         Column(Modifier.padding(inner).consumeWindowInsets(inner)) {
             update?.let { v ->
-                UpdateCard(v, onOpen = { update = null; showUpdates = true; tab = Tab.SETTINGS.ordinal }, onLater = { update = null })
+                UpdateBanner(v, onOpen = { update = null; tab = Tab.SETTINGS.ordinal }, onClose = { update = null })
             }
+            message?.let { msg -> MessageCard(msg) { message = null } }
             val m = Modifier.weight(1f)
             when (Tab.entries[tab]) {
                 Tab.WEATHER -> WeatherTab(api, editing, m, target) { target = null }
@@ -140,24 +151,47 @@ fun MainScreen(conn: Connection, onLogout: () -> Unit, opened: PushMessage? = nu
                 Tab.ALERTS -> AlertsTab(api, editing, m)
                 Tab.SUBS -> SubsTab(api, editing, m)
                 Tab.TRIPS -> TripsTab(api, m)
-                Tab.SETTINGS -> SettingsTab(api, conn, onLogout, m, showUpdates) { showUpdates = false }
+                Tab.SETTINGS -> SettingsTab(api, conn, m) { exit = true }
             }
         }
     }
-    message?.let { msg -> MessageDialog(msg) { message = null } }
 }
 
+/** Текст нажатого уведомления или сообщения ленты — карточкой над экраном, ✕ убирает. */
 @Composable
-private fun UpdateCard(version: String, onOpen: () -> Unit, onLater: () -> Unit) {
-    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Column(Modifier.padding(start = 16.dp, top = 12.dp, end = 8.dp)) {
-            Text(stringResource(R.string.update_found, BuildConfig.VERSION_NAME, version))
-            Row(Modifier.align(Alignment.End)) {
-                TextButton(onClick = onLater) { Text(stringResource(R.string.later)) }
-                TextButton(onClick = onOpen) { Text(stringResource(R.string.update_open)) }
+private fun MessageCard(msg: PushMessage, onClose: () -> Unit) {
+    Card(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+    ) {
+        Row(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f).heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                Text(msg.title, fontWeight = FontWeight.Bold)
+                SelectionContainer { Text(msg.body) }
             }
+            TextButton(onClick = onClose) { Text("✕") }
         }
     }
+}
+
+/** «🚪 Выход»: закрыть приложение (push приходят дальше) или отключить телефон от бота. */
+@Composable
+private fun ExitDialog(onClose: () -> Unit, onLogout: () -> Unit) {
+    val activity = LocalActivity.current
+    var sure by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(if (sure) R.string.logout_confirm_title else R.string.exit_title)) },
+        text = { Text(stringResource(if (sure) R.string.logout_confirm_text else R.string.exit_text)) },
+        confirmButton = {
+            if (sure) TextButton(onClick = onLogout) { Text(stringResource(R.string.logout_yes)) }
+            else TextButton(onClick = { onClose(); activity?.finishAndRemoveTask() }) { Text(stringResource(R.string.exit_close)) }
+        },
+        dismissButton = {
+            if (sure) TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) }
+            else TextButton(onClick = { sure = true }) { Text(stringResource(R.string.exit_logout)) }
+        },
+    )
 }
 
 private fun mutableTabState() = androidx.compose.runtime.mutableIntStateOf(Tab.WEATHER.ordinal)

@@ -128,6 +128,14 @@ jobs:
           ./gradlew --no-daemon assembleTailnetRelease -PappVersion="$v"
           ./gradlew --no-daemon assembleFunnelRelease -PappVersion="$fv"
           mkdir -p out out-funnel out-funnel-latest
+          # «Что нового» для карточки обновления в приложении: коммиты приложения после прошлого выпуска
+          notes() {  # $1 — префикс тега, $2 — номер этого выпуска
+            local last
+            last=$(git tag -l "$1[0-9]*" --sort=-v:refname | grep -vxF "$1$2" | head -1)
+            git log --no-merges -n 12 --format='• %s' ${last:+"$last.."}"$GITHUB_SHA" -- .
+          }
+          notes app-v "$v" > "out/weather-app-$v.txt"
+          notes funnel-v "$fv" > "out-funnel/weather-funnel-$fv.txt"
           cp app/build/outputs/apk/tailnet/release/app-tailnet-release.apk "out/weather-app-$v.apk"
           (cd out && sha256sum "weather-app-$v.apk" > "weather-app-$v.apk.sha256")
           cp app/build/outputs/apk/funnel/release/app-funnel-release.apk "out-funnel/weather-funnel-$fv.apk"
@@ -143,7 +151,7 @@ jobs:
             echo "app-v$v уже выпущен"
           else
             gh release create "app-v$v" out/* --target "$GITHUB_SHA" --title "Приложение $v" --latest \
-              --notes "APK для установки вручную. В приложении: Настройки → 🔄 Проверить обновления."
+              --notes "APK для установки вручную. В приложении: Ещё → 🔄 Проверить обновления."
           fi
       - name: Выпуск «Погода · Funnel»
         run: |
