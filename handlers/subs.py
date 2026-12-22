@@ -301,12 +301,15 @@ async def scheduler(bot: Bot, every: float = 30):
                             key=f"sub:{sub['id']}", place=place, reply_markup=more)
             return
         header = _("🔔 <b>Рассылка:</b> {what}", what=sub_text(sub)) + "\n"
-        await send_weather(ChatTarget(bot, uid), place, 1, header=header, data=data)
+        early = None
         try:  # в push — краткая сводка: полная с графиками остаётся в Telegram
-            push.feed(uid, "sub", header + format_short(escape(place.name), data, core.prefs.get(uid)["short"]),
-                      key=f"sub:{sub['id']}", place=place)
-        except Exception:  # рассылка уже ушла — сбой push не должен вызвать повтор
+            brief = header + format_short(escape(place.name), data, core.prefs.get(uid)["short"])
+            early = push.feed_first(uid, "sub", brief, key=f"sub:{sub['id']}", place=place)
+        except Exception:  # сбой push не должен мешать рассылке
             logging.exception("push: не удалось собрать краткую сводку")
+        await send_weather(ChatTarget(bot, uid), place, 1, header=header, data=data)
+        if early:
+            push.told(early)
 
 
     while True:

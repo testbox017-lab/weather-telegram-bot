@@ -72,6 +72,18 @@ def _b64(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
 
 
+RETRY_DELAYS = (2, 5, 15, 30, 60)  # паузы (с) между повторами, если Google или сеть временно недоступны
+EARLY_TTL = 2 * 3600               # столько помним push, ушедший раньше неудачной отправки в Telegram
+
+
+class Temporary(Exception):
+    """Google временно не отвечает (5xx, 429) — стоит повторить."""
+
+
+def _temporary(status: int) -> bool:
+    return status == 429 or status >= 500
+
+
 class Fcm:
     """Отправка через FCM HTTP v1: JWT сервисного аккаунта → OAuth-токен (кэш ~55 мин) → messages:send."""
 
@@ -113,6 +125,8 @@ class Fcm:
             return self._token
         form = {"grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer", "assertion": self._assertion(now)}
         async with session.post(TOKEN_URL, data=form, timeout=aiohttp.ClientTimeout(total=20)) as r:
+            if _temporary(r.status):
+                raise Temporary(f"OAuth {r.status}")
             body = await r.json(content_type=None)
             if r.status != 200 or "access_token" not in body:
                 raise RuntimeError(f"OAuth {r.status}: {body.get('error')}")
@@ -121,7 +135,8 @@ class Fcm:
         return self._token
 
     async def send(self, session: aiohttp.ClientSession, device_token: str, data: dict[str, str]) -> str:
-        """'ok' | 'gone' (токен устарел — приложение удалено) | 'error'."""
+        """Одна попытка: 'ok' | 'gone' (токен устарел — приложение удалено) | 'retry' (Google временно
+        не отвечает) | 'error'. Обрыв сети — исключение aiohttp."""
         msg = {"message": {"token": device_token, "data": data, "android": {"priority": "high", "ttl": "86400s"}}}
         headers = {"Authorization": f"Bearer {await self._access_token(session)}"}
         async with session.post(SEND_URL.format(project=self.project), json=msg, headers=headers,
@@ -132,7 +147,9 @@ class Fcm:
             if r.status == 404 or "UNREGISTERED" in text:
                 return "gone"
             logging.warning("push: FCM ответил %s: %s", r.status, text[:300])
-            return "error"
+            if r.status == 401:  # токен доступа отозван раньше срока — взять новый
+                self._token = None
+            return "retry" if r.status == 401 or _temporary(r.status) else "error"
 
 
 fcm: Fcm | None = None
@@ -147,9 +164,32 @@ def setup() -> bool:
     return fcm is not None
 
 
+async def _deliver_one(session, fcm_token: str, data: dict[str, str], delays: tuple) -> bool:
+    """Push на один телефон; временный сбой — повторы через delays секунд."""
+    for delay in (*delays, None):
+        try:
+            result = await fcm.send(session, fcm_token, data)
+        except (aiohttp.ClientError, asyncio.TimeoutError, Temporary) as e:
+            logging.warning("push: %s", e or type(e).__name__)
+            result = "retry"
+        except Exception:
+            logging.exception("push: ошибка отправки")
+            return False
+        if result == "gone":
+            core.app_tokens.drop_push(fcm_token)
+        if result != "retry":
+            return result == "ok"
+        if delay is not None:
+            await asyncio.sleep(delay)
+    if delays:
+        logging.warning("push: сообщение не ушло, попытки кончились")
+    return False
+
+
 async def deliver(user_id: int, kind: str, text_html: str, key: str = "", silent: bool | None = None,
-                  extra: dict[str, str] | None = None) -> int:
+                  extra: dict[str, str] | None = None, delays: tuple = ()) -> int:
     """Push на все телефоны чата user_id с FCM-токеном. Возвращает, на сколько отправлено.
+    delays — паузы между повторами при временном сбое (пусто — одна попытка: /app test ждёт ответа).
     extra — номер в ленте (id) и место (lat, lon, name): по нажатию приложение откроет погоду там."""
     devices = core.app_tokens.push_targets(user_id)
     if fcm is None or not devices:
@@ -158,26 +198,16 @@ async def deliver(user_id: int, kind: str, text_html: str, key: str = "", silent
             "body": "", "key": key or kind, "silent": "1" if (quiet() if silent is None else silent) else "0",
             "sent": str(int(time.time())), **(extra or {})}
     data["body"] = clip(plain(text_html), PUSH_BYTES - sum(len((k + v).encode("utf-8")) for k, v in data.items()))
-    sent = 0
     session = core.client.session if getattr(core.client, "session", None) else None
     own = session is None
     if own:
         session = aiohttp.ClientSession()
     try:
-        for fcm_token in devices:
-            try:
-                result = await fcm.send(session, fcm_token, data)
-            except Exception:
-                logging.exception("push: ошибка отправки")
-                continue
-            if result == "ok":
-                sent += 1
-            elif result == "gone":
-                core.app_tokens.drop_push(fcm_token)
+        # телефоны независимо: повторы для одного не задерживают остальные
+        return sum(await asyncio.gather(*(_deliver_one(session, t, data, delays) for t in devices)))
     finally:
         if own:
             await session.close()
-    return sent
 
 
 def place_json(place) -> dict | None:
@@ -204,13 +234,42 @@ def feed(user_id: int, kind: str, text_html: str, key: str = "", place=None) -> 
     extra = {"id": str(msg_id)}
     if where:
         extra.update(lat=str(where["lat"]), lon=str(where["lon"]), name=where["name"])
-    task = asyncio.create_task(deliver(user_id, kind, text_html, key, extra=extra))
+    task = asyncio.create_task(deliver(user_id, kind, text_html, key, extra=extra, delays=RETRY_DELAYS))
     _tasks.add(task)
     task.add_done_callback(_tasks.discard)
 
 
+# Push, которые ушли, а отправка в Telegram после них — ещё нет или не удалась: {сообщение: время}.
+# Рассылки и предупреждения бот после сбоя Telegram повторяет целиком — второй push тогда не нужен.
+_early: dict[tuple, float] = {}
+
+
+def _ident(user_id: int, kind: str, text_html: str, key: str) -> tuple:
+    # у рассылки и поездки key — одно сообщение, а прогноз в тексте к повтору может измениться
+    return (user_id, kind, key) if kind in ("sub", "trip") and key else (user_id, kind, key, text_html)
+
+
+def feed_first(user_id: int, kind: str, text_html: str, key: str = "", place=None) -> tuple:
+    """feed() до отправки в Telegram: его сбой или задержка не задерживают push. После удачной отправки
+    вызвать told(результат); без этого повтор того же сообщения в течение EARLY_TTL push не дублирует."""
+    now = time.monotonic()
+    for k in [k for k, at in _early.items() if now - at >= EARLY_TTL]:
+        del _early[k]
+    ident = _ident(user_id, kind, text_html, key)
+    if ident not in _early:
+        _early[ident] = now
+        feed(user_id, kind, text_html, key, place)
+    return ident
+
+
+def told(ident: tuple) -> None:
+    """Сообщение дошло и в Telegram: следующее такое же — уже новое."""
+    _early.pop(ident, None)
+
+
 async def send(bot, user_id: int, text: str, kind: str, key: str = "", place=None, **kw):
-    """Единая точка для сообщений, которые бот присылает сам: Telegram + лента и push в приложение."""
+    """Единая точка для сообщений, которые бот присылает сам: лента и push в приложение + Telegram."""
+    ident = feed_first(user_id, kind, text, key, place)
     msg = await bot.send_message(user_id, text, **kw)
-    feed(user_id, kind, text, key, place)
+    told(ident)
     return msg

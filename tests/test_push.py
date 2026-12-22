@@ -7,6 +7,7 @@ import tempfile
 from datetime import datetime
 from types import SimpleNamespace
 
+import aiohttp
 import pytest
 import pytest_asyncio
 
@@ -48,6 +49,8 @@ class FakeFcm:
 def fcm(monkeypatch):
     f = FakeFcm()
     monkeypatch.setattr(push, "fcm", f)
+    monkeypatch.setattr(push, "RETRY_DELAYS", (0, 0))
+    monkeypatch.setattr(push, "_early", {})
     monkeypatch.setattr(core, "client", SimpleNamespace(session=object()), raising=False)
     return f
 
@@ -289,3 +292,50 @@ async def test_long_cyrillic_push_fits_fcm_limit(tokens, fcm):
     size = sum(len((k + v).encode("utf-8")) for k, v in data.items())
     assert 3700 < size <= push.PUSH_BYTES and data["body"].endswith("…") and "\ufffd" not in data["body"]
     assert push.clip("привет", 12) == "привет" and push.clip("привет", 11) == "прив…"
+
+
+@pytest.mark.asyncio
+async def test_push_retries_temporary_failure(tokens, fcm, monkeypatch):
+    tokens.set_push(tokens.issue(UID, "Pixel"), "good")
+    results = []
+
+    async def send(session, token, data):
+        fcm.sent.append(token)
+        r = results.pop(0) if results else "ok"
+        if isinstance(r, Exception):
+            raise r
+        return r
+    monkeypatch.setattr(fcm, "send", send)
+    offline = aiohttp.ClientConnectionError("offline")
+    for seq, tries, n in ((["retry", offline], 3, 1), ([TimeoutError()] * 3, 3, 0), (["error"], 1, 0),
+                          ([ValueError()], 1, 0)):
+        results[:], fcm.sent = seq, []
+        assert await push.deliver(UID, "alert", "x", delays=push.RETRY_DELAYS) == n
+        assert len(fcm.sent) == tries
+    assert tokens.push_targets(UID) == ["good"]
+    results[:], fcm.sent = ["retry"], []
+    assert await push.deliver(UID, "test", "x") == 0 and len(fcm.sent) == 1  # /app test отвечает сразу
+
+
+@pytest.mark.asyncio
+async def test_push_goes_out_when_telegram_is_down_and_is_not_repeated(tokens, fcm):
+    """Telegram не отвечает: push уходит всё равно, а повтор рассылки второй push не даёт."""
+    tokens.set_push(tokens.issue(UID, "Pixel"), "good")
+    bot = SendBot()
+
+    async def down(*a, **kw):
+        raise ConnectionError("telegram")
+    ok, bot.send_message = bot.send_message, down
+    for text in ("прогноз 1", "прогноз 2"):  # к повтору погода обновилась
+        with pytest.raises(ConnectionError):
+            await push.send(bot, UID, text, "sub", key="sub:2")
+    with pytest.raises(ConnectionError):
+        await push.send(bot, UID, "мороз", "alert", key="alert:1")
+    with pytest.raises(ConnectionError):
+        await push.send(bot, UID, "гроза", "alert", key="alert:1")  # другое событие — новый push
+    bot.send_message = ok
+    await push.send(bot, UID, "прогноз 3", "sub", key="sub:2")      # повтор удался
+    await push.send(bot, UID, "завтра", "sub", key="sub:2")         # следующая рассылка
+    await asyncio.gather(*push._tasks)
+    assert [d["body"] for _, d in fcm.sent] == ["прогноз 1", "мороз", "гроза", "завтра"]
+    assert not [k for k in push._early if k[1] == "sub"]
