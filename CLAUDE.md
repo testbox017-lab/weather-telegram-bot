@@ -65,7 +65,10 @@ Telegram-бот @MyWeatherOpenMeteobot на Python 3 + aiogram 3. Погода �
   AGP 9.5, Gradle 9.6, compileSdk 37.2 — Compose 1.13 требует 37.1+). Читает `api.py`, подключается QR-кодом из `/app add`.
   Сборка — `.github/workflows/android.yml`: на PR debug-APK + `lintDebug` (NewApi = ошибка) + юнит-тесты, после мержа
   в main — release-APK (R8, ~2,5 МБ, подпись из секретов `ANDROID_KEYSTORE_BASE64/_PASSWORD`, `ANDROID_KEY_ALIAS/_PASSWORD`)
-  и выпуск `app-vX.Y.Z` (patch+1 от последнего тега) с `weather-app-X.Y.Z.apk` и `.sha256`. Ручной тег `app-vX.Y.Z` тоже собирает.
+  и выпуск `app-vX.Y.Z` (номер — ниже) с `weather-app-X.Y.Z.apk` и `.sha256`. Ручной тег `app-vX.Y.Z` тоже собирает.
+  Номер общий для обычной сборки и Funnel, с 1.1.0 (`.github/scripts/app-version.sh`; файл и `tests/test_app_version.py` одинаковы
+  во всех трёх репозиториях): мелкое обновление — Z+1 само, крупное (новые экраны, заметные функции) — поднять `X.Y` в
+  `android/version.txt` в том же PR, выйдет X.Y.0. Номер не уменьшается, Z не больше 99 (versionCode = X·10000 + Y·100 + Z).
   Push: `google-services.json` пишется в CI из секрета `GOOGLE_SERVICES_JSON` (в git нет; без него PR-сборка идёт
   без push, а выпуск падает), каналы уведомлений по видам (ночью — `setSilent`, отдельного тихого канала нет), группы по виду, вкладка «Сообщения» (лента с фильтром, новые снизу), нажатие на push открывает
   погоду места (если есть) или текст; у предупреждений кнопки «Погода» и «Отложить на час» (`SnoozeReceiver`,
@@ -89,7 +92,7 @@ Telegram-бот @MyWeatherOpenMeteobot на Python 3 + aiogram 3. Погода �
   **Две сборки (product flavors)**: `tailnet` (обычное, выпуски `app-v*`, «Latest») и `funnel` — «Погода · Funnel»
   (пакет `.funnel`, зелёный значок и тексты в `src/funnel/res`, `BuildConfig.FUNNEL`, только https) для телефонов без
   Tailscale: ходит на `API_FUNNEL_URL` через Tailscale Funnel, ставится рядом с обычным. Выпуски `funnel-vX.Y.Z`
-  (своя нумерация, `--latest=false`) + постоянный prerelease `funnel-latest` (`weather-funnel.apk`, `funnel-version.txt`
+  (номер тот же, `--latest=false`) + постоянный prerelease `funnel-latest` (`weather-funnel.apk`, `funnel-version.txt`
   — по нему приложение проверяет обновления). Плагина google-services нет: `build.gradle.kts` сам берёт из
   `google-services.json` ключи клиента своего пакета в `BuildConfig.FB_*`, Firebase запускается в `App.kt`; нет
   клиента `.funnel` в секрете — Funnel без push (предупреждение в CI). Задачи: `assembleDebug lintTailnetDebug

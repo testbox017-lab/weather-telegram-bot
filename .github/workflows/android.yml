@@ -2,19 +2,20 @@ name: android
 
 # Android-приложение (папка android/). На PR — debug-APK и lint (NewApi: minSdk 33, Android 13).
 # После мержа в main — release-APK (R8, подпись из секретов) и выпуск app-vX.Y.Z на GitHub:
-# номер = последний тег app-v* + 1 в patch. Тег и выпуск создаются в этом же job через GITHUB_TOKEN
+# номер общий для обеих сборок (.github/scripts/app-version.sh): мелкое обновление — Z+1, крупное — поднять
+# X.Y в android/version.txt. Тег и выпуск создаются в этом же job через GITHUB_TOKEN
 # (тег от GITHUB_TOKEN не запускает другие workflow). Ручной тег app-vX.Y.Z собирает эту версию.
 # Бота на сервере эти сборки не трогают: tests.yml не реагирует на push только в android/.
 # Две сборки одного кода: обычная (tailnet, выпуски app-v*, «Latest» — по нему проверяет обновления обычное
-# приложение) и «Погода · Funnel» (funnel, пакет .funnel, выпуски funnel-vX.Y.Z со своей нумерацией и
+# приложение) и «Погода · Funnel» (funnel, пакет .funnel, выпуски funnel-vX.Y.Z с тем же номером и
 # --latest=false, плюс постоянный prerelease funnel-latest с funnel-version.txt и APK по неизменной ссылке).
 
 on:
   pull_request:
-    paths: ["android/**", ".github/workflows/android.yml"]
+    paths: ["android/**", ".github/workflows/android.yml", ".github/scripts/app-version.sh"]
   push:
     branches: [main]
-    paths: ["android/**", ".github/workflows/android.yml"]
+    paths: ["android/**", ".github/workflows/android.yml", ".github/scripts/app-version.sh"]
     tags: ["app-v*"]
   workflow_dispatch:
 
@@ -74,22 +75,10 @@ jobs:
           fetch-depth: 0
       - name: Номер версии
         id: ver
-        run: |
-          next() {  # последний тег с префиксом $1 + 1 в patch, без тегов — 1.0.0
-            local last
-            # этот коммит уже выпущен (перезапуск после сбоя на полпути) — тот же номер, шаг выпуска его пропустит
-            last=$(git tag -l "$1[0-9]*" --contains "$GITHUB_SHA" | sed "s/^$1//" | sort -V | tail -1)
-            if [ -n "$last" ]; then echo "$last"; return; fi
-            last=$(git tag -l "$1*" | sed "s/^$1//" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
-            if [ -z "$last" ]; then echo 1.0.0; else IFS=. read -r a b c <<< "$last"; echo "$a.$b.$((c + 1))"; fi
-          }
-          if [[ "$GITHUB_REF" == refs/tags/app-v* ]]; then v="${GITHUB_REF#refs/tags/app-v}"; else v=$(next app-v); fi
-          fv=$(next funnel-v)
-          for x in "$v" "$fv"; do [[ "$x" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Неверная версия: $x"; exit 1; }; done
-          echo "version=$v" >> "$GITHUB_OUTPUT"
-          echo "funnel=$fv" >> "$GITHUB_OUTPUT"
-          echo "Версия: $v, Funnel: $fv"
+        # один номер для обычной сборки и Funnel, правила — в самом скрипте
+        run: bash ../.github/scripts/app-version.sh >> "$GITHUB_OUTPUT"
       - name: Ключ подписи
+        if: steps.ver.outputs.skip != 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
@@ -99,6 +88,7 @@ jobs:
           fi
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
       - name: google-services.json (push через Firebase)
+        if: steps.ver.outputs.skip != 'true'
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
@@ -112,11 +102,14 @@ jobs:
               echo "::warning::В GOOGLE_SERVICES_JSON нет приложения $pkg — эта сборка будет без push"
           done
       - uses: actions/setup-java@v6
+        if: steps.ver.outputs.skip != 'true'
         with:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6
+        if: steps.ver.outputs.skip != 'true'
       - name: Сборка release-APK
+        if: steps.ver.outputs.skip != 'true'
         env:
           ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/release.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -124,27 +117,26 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           v=${{ steps.ver.outputs.version }}
-          fv=${{ steps.ver.outputs.funnel }}
-          ./gradlew --no-daemon assembleTailnetRelease -PappVersion="$v"
-          ./gradlew --no-daemon assembleFunnelRelease -PappVersion="$fv"
+          ./gradlew --no-daemon assembleTailnetRelease assembleFunnelRelease -PappVersion="$v"
           mkdir -p out out-funnel out-funnel-latest
           # «Что нового» для карточки обновления в приложении: коммиты приложения после прошлого выпуска
           notes() {  # $1 — префикс тега, $2 — номер этого выпуска
             local last
             last=$(git tag -l "$1[0-9]*" --sort=-v:refname | grep -vxF "$1$2" | head -1)
-            git log --no-merges -n 12 --format='• %s' ${last:+"$last.."}"$GITHUB_SHA" -- app/src
+            git log --no-merges -n 12 --format='• %s' ${last:+"$last.."}"$GITHUB_SHA" -- app/src version.txt
           }
           notes app-v "$v" > "out/weather-app-$v.txt"
-          notes funnel-v "$fv" > "out-funnel/weather-funnel-$fv.txt"
+          notes funnel-v "$v" > "out-funnel/weather-funnel-$v.txt"
           cp app/build/outputs/apk/tailnet/release/app-tailnet-release.apk "out/weather-app-$v.apk"
           (cd out && sha256sum "weather-app-$v.apk" > "weather-app-$v.apk.sha256")
-          cp app/build/outputs/apk/funnel/release/app-funnel-release.apk "out-funnel/weather-funnel-$fv.apk"
-          (cd out-funnel && sha256sum "weather-funnel-$fv.apk" > "weather-funnel-$fv.apk.sha256")
-          cp "out-funnel/weather-funnel-$fv.apk" out-funnel-latest/weather-funnel.apk
+          cp app/build/outputs/apk/funnel/release/app-funnel-release.apk "out-funnel/weather-funnel-$v.apk"
+          (cd out-funnel && sha256sum "weather-funnel-$v.apk" > "weather-funnel-$v.apk.sha256")
+          cp "out-funnel/weather-funnel-$v.apk" out-funnel-latest/weather-funnel.apk
           (cd out-funnel-latest && sha256sum weather-funnel.apk > weather-funnel.apk.sha256)
-          echo "$fv" > out-funnel-latest/funnel-version.txt
+          echo "$v" > out-funnel-latest/funnel-version.txt
           ls -l out out-funnel out-funnel-latest
       - name: Выпуск на GitHub
+        if: steps.ver.outputs.skip != 'true'
         run: |
           v=${{ steps.ver.outputs.version }}
           if gh release view "app-v$v" >/dev/null 2>&1; then
@@ -154,8 +146,9 @@ jobs:
               --notes "APK для установки вручную. В приложении: Ещё → 🔄 Проверить обновления."
           fi
       - name: Выпуск «Погода · Funnel»
+        if: steps.ver.outputs.skip != 'true'
         run: |
-          fv=${{ steps.ver.outputs.funnel }}
+          fv=${{ steps.ver.outputs.version }}
           if gh release view "funnel-v$fv" >/dev/null 2>&1; then
             echo "funnel-v$fv уже выпущен"
             gh release download "funnel-v$fv" --pattern "weather-funnel-$fv.apk" --output out-funnel-latest/weather-funnel.apk --clobber
