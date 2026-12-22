@@ -89,7 +89,7 @@ fun WeatherTab(api: Api, editing: Editing, modifier: Modifier, target: Place? = 
         )
     }
     Box(modifier) {
-        Loader(key = editing.version, load = { api.places() }) { places ->
+        Loader(api, key = editing.version, load = { it.places() }) { places ->
             PlaceList(places, actions) { p -> openName = p.name; openLat = p.lat; openLon = p.lon }
         }
         if (runner != null) {
@@ -219,8 +219,8 @@ private fun PlaceScreen(api: Api, place: Place, onBack: () -> Unit, modifier: Mo
         }
         Box(Modifier.weight(1f)) {
             when (mode) {
-                Mode.TABLE -> Loader(key = place to mode, load = { api.table(place) }) { text -> TableView(text) }
-                else -> Loader(key = place to mode, load = { api.weather(place, mode == Mode.WEEK) }) { w ->
+                Mode.TABLE -> Loader(api, key = place to mode, load = { it.table(place) }) { text -> TableView(text) }
+                else -> Loader(api, key = place to mode, load = { it.weather(place, mode == Mode.WEEK) }) { w ->
                     WeatherView(w)
                 }
             }

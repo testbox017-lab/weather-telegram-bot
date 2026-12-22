@@ -66,7 +66,7 @@ fun AlertsTab(api: Api, editing: Editing, modifier: Modifier) {
     val res = LocalResources.current
     val runner = editing.runner
     Box(modifier) {
-        Loader(key = editing.version, load = { api.alerts() }) { list ->
+        Loader(api, key = editing.version, load = { it.alerts() }) { list ->
             if (list.isEmpty()) EmptyText(stringResource(R.string.alerts_empty))
             else CardList {
                 items(list) { a ->
@@ -105,7 +105,7 @@ fun SubsTab(api: Api, editing: Editing, modifier: Modifier) {
     val runner = editing.runner
     var creating by remember { mutableStateOf(false) }
     Box(modifier) {
-        Loader(key = editing.version, load = { api.subs() }) { list ->
+        Loader(api, key = editing.version, load = { it.subs() }) { list ->
             if (list.isEmpty()) EmptyText(stringResource(R.string.subs_empty))
             else CardList {
                 items(list) { s ->
@@ -149,7 +149,7 @@ fun SubsTab(api: Api, editing: Editing, modifier: Modifier) {
 @Composable
 fun TripsTab(api: Api, modifier: Modifier) {
     Box(modifier) {
-        Loader(key = Unit, load = { api.trips() }) { list ->
+        Loader(api, key = Unit, load = { it.trips() }) { list ->
             if (list.isEmpty()) EmptyText(stringResource(R.string.trips_empty))
             else CardList {
                 items(list) { t ->

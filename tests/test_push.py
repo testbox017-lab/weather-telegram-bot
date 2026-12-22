@@ -178,6 +178,37 @@ async def test_api_registers_push_token_even_read_only(client, tokens, fcm):
     assert tokens.push_targets(UID) == []
 
 
+@pytest.mark.asyncio
+async def test_push_check_goes_only_to_asking_phone(client, tokens, fcm, monkeypatch):
+    tokens.set_push(tokens.issue(UID, "Другой"), "fcm-other")
+
+    async def check(**body):
+        return (await client.post("/api/v1/push/test", json=body, headers=client.headers)).status
+    assert await check(id="p1") == 409                       # FCM-токена ещё нет
+    tokens.set_push(client.token, "fcm-abc")
+    assert [await check(), await check(id=""), await check(id="p", delay=61), await check(id="p", delay="x")] == [400] * 4
+    assert await check(id="p1") == 200
+    assert [(t, d["probe"], d["kind"]) for t, d in fcm.sent] == [("fcm-abc", "p1", "test")]
+    assert await check(id="p2") == 429                       # не чаще раза в 5 с
+    monkeypatch.setattr(api, "PROBE_EVERY", 0)
+    fcm.results = {"fcm-abc": "error"}
+    assert await check(id="p3") == 502
+    fcm.results = {"fcm-abc": "gone"}
+    assert await check(id="p4") == 409 and tokens.push_targets(UID) == ["fcm-other"]
+
+
+@pytest.mark.asyncio
+async def test_push_check_with_delay_answers_at_once(client, tokens, fcm, monkeypatch):
+    tokens.set_push(client.token, "fcm-abc")
+    gate = api.asyncio.Event()
+    monkeypatch.setattr(api, "_pause", lambda sec: gate.wait())
+    r = await client.post("/api/v1/push/test", json={"id": "p1", "delay": 30}, headers=client.headers)
+    assert r.status == 200 and not fcm.sent
+    gate.set()
+    await api.asyncio.gather(*list(api._tasks))
+    assert fcm.sent[0][1]["probe"] == "p1"
+
+
 class FakeMessage:
     def __init__(self, uid):
         self.chat = SimpleNamespace(id=uid, type="private")

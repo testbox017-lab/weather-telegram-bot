@@ -187,11 +187,12 @@ async def _deliver_one(session, fcm_token: str, data: dict[str, str], delays: tu
 
 
 async def deliver(user_id: int, kind: str, text_html: str, key: str = "", silent: bool | None = None,
-                  extra: dict[str, str] | None = None, delays: tuple = ()) -> int:
+                  extra: dict[str, str] | None = None, delays: tuple = (), only: str | None = None) -> int:
     """Push на все телефоны чата user_id с FCM-токеном. Возвращает, на сколько отправлено.
     delays — паузы между повторами при временном сбое (пусто — одна попытка: /app test ждёт ответа).
+    only — лишь на телефон с этим FCM-токеном.
     extra — номер в ленте (id) и место (lat, lon, name): по нажатию приложение откроет погоду там."""
-    devices = core.app_tokens.push_targets(user_id)
+    devices = [t for t in core.app_tokens.push_targets(user_id) if only in (None, t)]
     if fcm is None or not devices:
         return 0
     data = {"kind": kind if kind in KINDS else "alert", "title": _(KINDS.get(kind, KINDS["alert"])),

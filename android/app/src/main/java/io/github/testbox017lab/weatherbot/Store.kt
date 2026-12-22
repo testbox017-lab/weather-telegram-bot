@@ -15,6 +15,7 @@ object Store {
     }
 
     fun save(ctx: Context, c: Connection) {
+        Offline.wipe(ctx.filesDir)
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit {
             putString("url", c.url)
             putString("token", c.token)
@@ -26,12 +27,14 @@ object Store {
      *  Настройки приложения остаются. Если телефон уже подключили заново — ничего не делаем. */
     fun reject(ctx: Context, c: Connection) {
         if (load(ctx) != c) return
+        Offline.wipe(ctx.filesDir)
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit { clear(); putBoolean("rejected", true) }
     }
 
     fun rejected(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean("rejected", false)
 
     fun clear(ctx: Context) {
+        Offline.wipe(ctx.filesDir)
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit { clear() }
     }
 }

@@ -80,6 +80,35 @@ class ApiTest {
     }
 
     @Test
+    fun lastAnswersStayOnPhone() = runBlocking {
+        val files = java.nio.file.Files.createTempDirectory("offline").toFile()
+        val bot = Api(conn, Offline(Offline.dir(files), conn.token))
+        assertThrows(NotSaved::class.java) { runBlocking { bot.saved().table(Place("Київ", 50.45, 30.52)) } }
+        answer(200, """{"text":"таблица"}""")
+        bot.table(Place("Київ", 50.45, 30.52))
+        val phone = bot.saved()
+        assertEquals("таблица", phone.table(Place("Київ", 50.45, 30.52)))
+        assertTrue(System.currentTimeMillis() - phone.savedAt < 60_000)
+        assertEquals(1, server.requestCount)
+        answer(200, """{"ok":true,"message":"готово"}""")
+        bot.toggleAlert(1, "frost")     // списки изменились — прежние ответы забыты
+        assertThrows(NotSaved::class.java) { runBlocking { bot.saved().table(Place("Київ", 50.45, 30.52)) } }
+        files.deleteRecursively()
+        Unit
+    }
+
+    @Test
+    fun pushTestCodes() = runBlocking {
+        answer(200, """{"ok":true}""")
+        assertEquals(200, Api(conn).pushTest("id", 30))
+        assertEquals("/api/v1/push/test", server.takeRequest().target)
+        answer(404, "404: Not Found")
+        assertEquals(404, Api(conn).pushTest("id", 0))
+        dropped()
+        assertEquals(0, Api(conn).pushTest("id", 0))
+    }
+
+    @Test
     fun timeoutReallyStopsRequest() {
         server.enqueue(MockResponse.Builder().body("{}").headersDelay(8, TimeUnit.SECONDS).build())
         val started = System.nanoTime()

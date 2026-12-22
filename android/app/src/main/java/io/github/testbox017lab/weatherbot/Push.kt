@@ -240,6 +240,7 @@ class PushService : FirebaseMessagingService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onMessageReceived(message: RemoteMessage) {
+        PushProbe.arrived(this, message.data["probe"])
         Push.show(this, message.data)
         Live.pushed()
     }

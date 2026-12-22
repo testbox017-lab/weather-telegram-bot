@@ -50,6 +50,7 @@ BOT_KEY = web.AppKey("bot", object)
 SEARCH_LIMIT = 10
 RECORD_KEY = web.RequestKey("device", dict) if hasattr(web, "RequestKey") else "device"
 LIMITER_KEY = web.AppKey("limiter", object)
+PROBES_KEY = web.AppKey("probes", dict)
 FUNNEL_HEADER = "Tailscale-Funnel-Request"
 LINK_PATH = "/api/v1/link"
 
@@ -401,6 +402,52 @@ def _body_id(body: dict) -> int:
         raise Fail(400, "id required")
 
 
+PROBE_EVERY = 5.0     # проверка push из приложения — не чаще раза в столько секунд на телефон
+PROBE_DELAY_MAX = 60  # отложенная проверка (успеть заблокировать телефон), с
+
+
+async def _pause(seconds: float) -> None:
+    await asyncio.sleep(seconds)
+
+
+async def push_test(request: web.Request) -> web.Response:
+    """«Проверить push» в приложении: пробный push только на этот телефон (любой уровень доступа).
+    id — метка проверки: телефон по ней считает, за сколько push дошёл; delay — через сколько секунд слать."""
+    try:
+        body = await request.json()
+        probe, delay = str(body["id"]), int(body.get("delay") or 0)
+    except Exception:
+        return _error(400, "id required")
+    if not 1 <= len(probe) <= 64 or not 0 <= delay <= PROBE_DELAY_MAX:
+        return _error(400, "id or delay out of range")
+    rec = request[RECORD_KEY]
+    fcm_token = rec.get("fcm")
+    if push.fcm is None or not fcm_token:
+        return _error(409, "no push")
+    probes, now = request.app[PROBES_KEY], time.monotonic()
+    if now - probes.get(fcm_token, -PROBE_EVERY) < PROBE_EVERY:
+        return _error(429, "too many requests")
+    probes[fcm_token] = now
+    text = _("Проверка: push-уведомления от бота работают 👍")
+
+    async def run(delays: tuple = ()) -> int:
+        return await push.deliver(rec["user"], "test", text, key="test", silent=False, extra={"probe": probe},
+                                  delays=delays, only=fcm_token)
+
+    if delay:
+        async def later():
+            await _pause(delay)
+            await run(push.RETRY_DELAYS)
+        task = asyncio.create_task(later())
+        _tasks.add(task)
+        task.add_done_callback(_tasks.discard)
+        return web.json_response({"ok": True})
+    if await run():
+        return web.json_response({"ok": True})
+    # Google больше не знает этот телефон — запись о токене уже убрана: пусть пришлёт новый
+    return _error(502, "push failed") if rec.get("fcm") else _error(409, "no push")
+
+
 async def register_push(request: web.Request) -> web.Response:
     """Приложение присылает свой FCM-токен (или null — не присылать push). Можно и телефонам «только просмотр»."""
     try:
@@ -592,6 +639,7 @@ def build_app(tokens, bot=None) -> web.Application:
     app[TOKEN_KEY] = tokens
     app[BOT_KEY] = bot
     app[LIMITER_KEY] = Limiter()
+    app[PROBES_KEY] = {}
     app.router.add_get("/api/v1/health", health)
     app.router.add_get("/api/v1/me", me)
     app.router.add_get("/api/v1/places", places)
@@ -604,6 +652,7 @@ def build_app(tokens, bot=None) -> web.Application:
     app.router.add_get("/api/v1/search", search)
     app.router.add_get("/api/v1/feed", feed)
     app.router.add_post("/api/v1/push", register_push)
+    app.router.add_post("/api/v1/push/test", push_test)
     app.router.add_post("/api/v1/logout", logout)
     app.router.add_post(LINK_PATH, link)
     app.router.add_post("/api/v1/places", place_add)

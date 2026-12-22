@@ -116,12 +116,35 @@ private val JSON = "application/json; charset=utf-8".toMediaType()
 private const val CHARTS_TIMEOUT = 60L
 
 /** Клиент HTTP API бота (api.py). Все пути — под /api/v1/, токен — в заголовке Authorization. */
-class Api(private val conn: Connection) {
+class Api(
+    private val conn: Connection,
+    private val offline: Offline? = null,       // куда складывать последние ответы для показа без связи
+    private val fromPhone: Boolean = false,     // отвечать только из них, без сети
+) {
+    /** Для [saved]: время самого старого из прочитанных ответов. */
+    var savedAt = Long.MAX_VALUE
+        private set
 
-    private suspend fun get(path: String, timeout: Long = 20): JSONObject = request(path, null, timeout)
+    /** Тот же бот, но ответы — последние сохранённые на телефоне (нет такого — [NotSaved]). */
+    fun saved() = Api(conn, offline, fromPhone = true)
+
+    private suspend fun get(path: String, timeout: Long = 20): JSONObject {
+        if (fromPhone) {
+            val r = offline?.get(path) ?: throw NotSaved()
+            savedAt = minOf(savedAt, r.at)
+            return JSONObject(String(r.body))
+        }
+        val o = request(path, null, timeout)
+        offline?.put(path, o.toString().toByteArray())
+        return o
+    }
 
     /** Изменение (только для телефона с /app full). Ответ бота: {"ok": true, "message": "…"}. */
-    private suspend fun post(path: String, body: JSONObject): String = request(path, body).optString("message")
+    private suspend fun post(path: String, body: JSONObject): String {
+        val message = request(path, body).optString("message")
+        offline?.clear()        // списки изменились: прежние ответы не показываем
+        return message
+    }
 
     /** [body] == null — GET. 401 — телефон отключён в боте: сообщаем приложению ([Live.rejected]). */
     private suspend fun request(path: String, body: JSONObject?, timeout: Long = 20): JSONObject {
@@ -222,8 +245,18 @@ class Api(private val conn: Connection) {
         request("push", JSONObject().put("token", token ?: JSONObject.NULL))
     }
 
+    /** Пробный push с меткой [id] только на этот телефон. Возвращает код ответа, 0 — нет связи. */
+    suspend fun pushTest(id: String, delaySec: Int): Int = try {
+        request("push/test", JSONObject().put("id", id).put("delay", delaySec))
+        200
+    } catch (e: ApiException) {
+        e.code
+    } catch (_: IOException) {
+        0
+    }
+
     suspend fun search(query: String): List<Place> =
-        get("search?q=" + URLEncoder.encode(query, "UTF-8")).optJSONArray("places").places()
+        request("search?q=" + URLEncoder.encode(query, "UTF-8"), null).optJSONArray("places").places()
 
     private fun placeBody(p: Place) = JSONObject().put("name", p.name).put("lat", p.lat).put("lon", p.lon)
 
