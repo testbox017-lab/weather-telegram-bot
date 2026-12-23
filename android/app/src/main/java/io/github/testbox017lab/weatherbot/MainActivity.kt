@@ -18,6 +18,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
@@ -46,6 +47,16 @@ class MainActivity : ComponentActivity() {
                 App(opened.value, { opened.value = null }, link.value, { link.value = null }, screen.value, { screen.value = null })
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AppLock.onStart(this)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        AppLock.onStop()
     }
 
     /** Поворот и смена темы не пересоздают экран (configChanges) — обновляем только цвет системных панелей. */
@@ -98,6 +109,7 @@ fun App(
     var rejected by remember { mutableStateOf(Store.rejected(ctx)) }
     val scope = rememberCoroutineScope()
     val current = conn
+    val screens = rememberSaveableStateHolder()     // после отпечатка — то же место, что и до него
     // Бот больше не узнаёт телефон (401): сразу экран подключения с причиной, запросов больше не шлём.
     LaunchedEffect(current) {
         if (current == null) return@LaunchedEffect
@@ -119,10 +131,13 @@ fun App(
     if (current == null) {
         ConnectScreen(rejected = rejected, pending = link, onPendingUsed = onLinkUsed, onConnected = { c ->
             Store.save(ctx, c)
+            AppLock.unlock()    // подключили только что: владелец у экрана, отпечаток спросим в следующий раз
             rejected = false
             conn = c
         })
-    } else key(current) {  // другое подключение — экран с нуля (и push регистрируется заново)
+    } else if (AppLock.closed(ctx)) {
+        AppLockScreen()
+    } else key(current) { screens.SaveableStateProvider(current.hashCode()) {  // другое подключение — экран с нуля (и push регистрируется заново)
         MainScreen(
             conn = current,
             opened = opened,
@@ -142,11 +157,12 @@ fun App(
                     }
                     Store.clear(ctx)  // до forget: новый FCM-токен после удаления не должен уйти боту
                     runCatching { Push.forget(ctx) }
+                    Widgets.wipe(ctx)
                     WeatherWidget.updateAll(ctx)  // виджет покажет «подключите телефон»
                     conn = null
                     Toast.makeText(ctx, if (revoked) R.string.logout_done else R.string.logout_offline, Toast.LENGTH_LONG).show()
                 }
             },
         )
-    }
+    } }
 }
