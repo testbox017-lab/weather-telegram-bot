@@ -1,72 +1,102 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Погода одного места. У каждого числа своя колонка: длинное название сокращается, а числа видны всегда. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
     android:gravity="center_vertical"
-    android:orientation="horizontal"
-    android:padding="12dp">
-
-    <TextView
-        android:id="@+id/widget_emoji"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginEnd="8dp"
-        android:textSize="32sp" />
+    android:orientation="vertical"
+    android:paddingHorizontal="12dp"
+    android:paddingVertical="6dp">
 
     <LinearLayout
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:orientation="vertical">
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
         <TextView
-            android:id="@+id/widget_place"
-            android:layout_width="match_parent"
+            android:id="@+id/widget_emoji"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="@string/app_name"
-            android:textColor="@color/widget_text"
-            android:textSize="14sp"
-            android:textStyle="bold" />
+            android:layout_marginEnd="8dp"
+            android:textSize="28sp" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widget_place"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/app_name"
+                android:textColor="@color/widget_text"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_line"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:text="@string/widget_loading"
+                android:textColor="@color/widget_text"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:gravity="end"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widget_temp"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/widget_text"
+                android:textSize="26sp" />
+
+            <!-- сегодня: от и до -->
+            <TextView
+                android:id="@+id/widget_range"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:textColor="@color/widget_text"
+                android:textSize="12sp" />
+        </LinearLayout>
 
         <TextView
-            android:id="@+id/widget_line"
-            android:layout_width="match_parent"
+            android:id="@+id/widget_rain"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:ellipsize="end"
+            android:layout_marginStart="10dp"
+            android:gravity="center"
             android:maxLines="2"
-            android:text="@string/widget_loading"
             android:textColor="@color/widget_text"
             android:textSize="13sp" />
-
-        <TextView
-            android:id="@+id/widget_updated"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:textColor="@color/widget_text_dim"
-            android:textSize="11sp" />
     </LinearLayout>
 
+    <!-- Нажатие обновляет сейчас (иначе система обновляет раз в 30 минут). -->
     <TextView
-        android:id="@+id/widget_temp"
-        android:layout_width="wrap_content"
+        android:id="@+id/widget_updated"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
-        android:textColor="@color/widget_text"
-        android:textSize="30sp" />
-
-    <!-- Обновить сейчас (иначе система обновляет раз в 30 минут). -->
-    <TextView
-        android:id="@+id/widget_refresh"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
-        android:layout_marginStart="4dp"
-        android:contentDescription="@string/widget_refresh"
-        android:gravity="center"
-        android:text="@string/widget_refresh_icon"
-        android:textSize="18sp" />
+        android:ellipsize="end"
+        android:gravity="end"
+        android:maxLines="1"
+        android:paddingVertical="3dp"
+        android:textColor="@color/widget_text_dim"
+        android:textSize="11sp" />
 </LinearLayout>

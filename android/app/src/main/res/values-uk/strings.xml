@@ -107,16 +107,13 @@
     <string name="exit_close">Закрити застосунок</string>
     <string name="logout_done">Телефон відключено</string>
     <string name="logout_offline">Немає зв\'язку з ботом: телефон відключено лише тут. Приберіть його в боті: /app revoke</string>
-    <string name="widget_description">Погода зараз і на сьогодні для першого з «Моїх місць»</string>
+    <string name="widget_description">Погода зараз і на сьогодні для вибраного місця</string>
     <string name="widget_connect">Відкрийте застосунок і підключіть телефон</string>
     <string name="widget_no_place">Додайте місце в боті або в застосунку</string>
     <string name="widget_offline">Немає зв\'язку з ботом</string>
-    <string name="widget_today">сьогодні %1$d…%2$d°</string>
-    <string name="widget_rain">☔ %1$d%%</string>
-    <string name="widget_updated">оновлено %1$s</string>
+    <string name="widget_updated">🔄 оновлено %1$s · натисніть, щоб оновити</string>
     <string name="action_weather">Погода</string>
     <string name="action_snooze">Відкласти на годину</string>
-    <string name="widget_refresh">Оновити</string>
     <string name="err_too_many">Забагато запитів. Зачекайте кілька хвилин і повторіть.</string>
     <string name="err_funnel_off">Доступ через інтернет (Funnel) у боті вимкнено.</string>
     <string name="connect_no_funnel">У цьому QR-коді немає адреси Funnel: у боті не ввімкнено доступ через інтернет (API_FUNNEL_URL).</string>
@@ -127,7 +124,6 @@
     <string name="connect_no_qr_in_photo">На картинці не знайшовся QR-код. Потрібен знімок екрана з QR від бота.</string>
     <string name="connect_already">Телефон уже підключено. Підключити знову: 🚪 Вихід → «Вийти з акаунта».</string>
     <string name="widget_loading">Оновлення…</string>
-    <string name="notifications_count">Повідомлень: %1$d</string>
     <string name="settings_language_title">Мова застосунку</string>
     <string name="exit">🚪 Вихід</string>
     <string name="exit_title">Вихід</string>
@@ -207,4 +203,23 @@
     <string name="quick_loading">%1$s, оновлюю…</string>
     <string name="quick_stale">⚠️ дані за %1$s</string>
     <string name="tile_no_place">Виберіть місце</string>
+
+    <!-- вход по отпечатку (AppLock.kt), одинаковый во всех приложениях -->
+    <string name="lock_title">🔒 Вхід за відбитком</string>
+    <string name="lock_hint">Відбиток, обличчя або PIN телефону під час відкриття застосунку. Сповіщення й віджет видно без нього.</string>
+    <string name="lock_missing">Спершу ввімкніть на телефоні блокування екрана.</string>
+    <string name="lock_confirm">Підтвердіть, що це ви</string>
+    <string name="lock_prompt">Підтвердіть, що це ви, щоб відкрити застосунок</string>
+    <string name="lock_open">Відкрити</string>
+
+    <!-- раздел «Виджеты» (WidgetCard.kt), одинаковый во всех приложениях -->
+    <string name="widgets_title">🧩 Віджети</string>
+    <string name="widgets_add">➕ Віджет на головний екран</string>
+    <string name="widgets_hint">Віджетів може бути кілька, у кожного своє місце: натисніть на віджет у цьому списку. Якщо кнопка не спрацювала: довге натискання на головному екрані → «Віджети» (на Xiaomi і POCO внизу списку, «Android-віджети»).</string>
+    <string name="widgets_setup">Налаштування віджета</string>
+    <string name="widgets_connect">📱 Підключіть телефон до бота в застосунку</string>
+    <string name="widget_place">Місце</string>
+    <string name="widget_first_place">Перше з «Моїх місць»</string>
+    <string name="widget_stale">⚠️ немає зв\'язку, дані за %1$s · 🔄 оновити</string>
+    <string name="widget_retry">🔄 натисніть, щоб оновити</string>
 </resources>

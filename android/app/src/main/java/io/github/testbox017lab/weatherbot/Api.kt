@@ -215,10 +215,11 @@ class Api(
     suspend fun feed(before: Int? = null): Feed = parseFeed(get(if (before == null) "feed" else "feed?before=$before"))
 
     /** Сводка для виджета: первое из «Моих мест» (иначе последнее). 404 — мест ещё нет. */
-    suspend fun widget(): WidgetData = parseWidget(widgetRaw())
+    suspend fun widget(place: Place? = null): WidgetData = parseWidget(widgetRaw(place))
 
-    /** Тот же ответ как JSON — виджет хранит последний удачный, чтобы показать его без связи. */
-    suspend fun widgetRaw(): JSONObject = get("widget")
+    /** Тот же ответ как JSON — виджет хранит последний удачный, чтобы показать его без связи.
+     *  Без [place] бот берёт первое из «Моих мест». */
+    suspend fun widgetRaw(place: Place? = null): JSONObject = get(if (place == null) "widget" else "widget?" + coords(place))
 
     /** Обменять токен из QR на постоянный (POST /api/v1/link): токен из QR перестаёт работать, а сообщение с QR
      *  бот сразу удаляет. Старый бот без /link (404) — оставляем токен как есть. Ответ потерялся — повторяем один
