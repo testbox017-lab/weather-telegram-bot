@@ -48,7 +48,6 @@ object Push {
     val KINDS = listOf("alert", "sub", "trip", "report", "backup", "action", "test")
     private const val OLD_QUIET = "quiet"  // до 1.0.8 ночные шли в отдельный канал
     private const val PREFS = "push"
-    private const val SUMMARY_ID = 1
     private const val SHOWN_MAX = 200
     const val EXTRA_TITLE = "push_title"
     const val EXTRA_BODY = "push_body"
@@ -111,11 +110,12 @@ object Push {
     fun show(ctx: Context, data: Map<String, String>) {
         // вид, которого приложение не знает (или без пометки), считаем предупреждением
         val kind = data["kind"]?.takeIf { it in KINDS } ?: "alert"
-        if (!shouldShow(enabled(ctx), kindEnabled(ctx, kind), kind)) return
         if (Store.load(ctx) == null) return  // телефон отключён — старые push не показываем
-        if (ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val key = data["key"] ?: kind
+        // порядок — до выбора видов: иначе опоздавшее старое показалось бы после скрытого нового
         if (!isNewest(ctx, key, data["sent"]?.toLongOrNull() ?: 0)) return
+        if (!shouldShow(enabled(ctx), kindEnabled(ctx, kind), kind)) return cancel(ctx, key)  // прежнее об этом же устарело
+        if (ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         createChannels(ctx)
         val title = data["title"].orEmpty()
         val body = data["body"].orEmpty()
@@ -138,6 +138,7 @@ object Push {
             .setAutoCancel(true)
             .setSilent(data["silent"] == "1")
             .setGroup(kind)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setCategory(if (kind == "alert") NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_MESSAGE)
         if (kind == "alert") {
             // «Погода» — сразу сводка для места предупреждения; «Отложить на час» — убрать и напомнить через час.
@@ -151,32 +152,11 @@ object Push {
                 ).setAuthenticationRequired(true).build(),
             )
         }
-        ctx.getSystemService(NotificationManager::class.java).notify(key, 0, n.build())
-        summary(ctx, kind, key)
-    }
-
-    /** Несколько уведомлений одного вида — под общей сводкой (без звука: звучит само уведомление). */
-    private fun summary(ctx: Context, kind: String, key: String) {
-        val nm = ctx.getSystemService(NotificationManager::class.java)
-        val others = nm.activeNotifications.count { it.id == 0 && it.notification.group == kind && it.tag != key }
-        if (others == 0) return
-        val open = PendingIntent.getActivity(
+        val all = PendingIntent.getActivity(
             ctx, 0, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE,
         )
-        nm.notify(
-            "group:$kind", SUMMARY_ID,
-            NotificationCompat.Builder(ctx, kind)
-                .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(ctx.getString(channelName(kind)))
-                .setContentText(ctx.getString(R.string.notifications_count, others + 1))
-                .setContentIntent(open)
-                .setGroup(kind)
-                .setGroupSummary(true)
-                .setSilent(true)
-                .setAutoCancel(true)
-                .build(),
-        )
+        NoteGroup.show(ctx, key, 0, n.build(), R.drawable.ic_notification, "${icon(kind)} ${ctx.getString(channelName(kind))}", all)
     }
 
     /** Не старше последнего показанного с тем же ключом? Заодно запоминает время (не больше [SHOWN_MAX] ключей). */
@@ -190,10 +170,8 @@ object Push {
         return true
     }
 
-    /** Убрать уведомление (кнопка «Отложить»). */
-    fun cancel(ctx: Context, key: String) {
-        ctx.getSystemService(NotificationManager::class.java).cancel(key, 0)
-    }
+    /** Убрать уведомление (кнопка «Отложить» или пришло новое, а его вид выключен). */
+    fun cancel(ctx: Context, key: String) = NoteGroup.cancel(ctx, key, 0)
 
     private fun firebaseReady(ctx: Context) = FirebaseApp.getApps(ctx).isNotEmpty()
 
@@ -242,6 +220,7 @@ class PushService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         PushProbe.arrived(this, message.data["probe"])
         Push.show(this, message.data)
+        if (Store.load(this) != null) WeatherWidget.afterPush(this, message.data["kind"] ?: "alert")
         Live.pushed()
     }
 
