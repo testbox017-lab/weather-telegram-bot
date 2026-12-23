@@ -3,24 +3,26 @@ package io.github.testbox017lab.weatherbot
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
 import androidx.core.content.edit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.OffsetDateTime
 
 /**
- * Виджет погоды на главном экране (RemoteViews). Обновляет его система раз в 30 минут (updatePeriodMillis) —
- * своих фоновых опросов нет, батарея почти не тратится. Ещё обновляется при запуске приложения и кнопкой 🔄.
- * Нет связи — показываем последнюю удачную сводку (с её временем). Нажатие открывает погоду этого места.
+ * Виджет погоды на главном экране (RemoteViews). Место у каждого виджета своё (WidgetSource), без настройки —
+ * первое из «Моих мест». Обновляет его система раз в 30 минут (updatePeriodMillis) — своих фоновых опросов нет,
+ * батарея почти не тратится. Ещё обновляется при запуске приложения, после push и нажатием на строку времени.
+ * Нет связи — показываем последнюю удачную сводку с её временем. Нажатие открывает погоду этого места.
  */
 class WeatherWidget : AppWidgetProvider() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -31,110 +33,128 @@ class WeatherWidget : AppWidgetProvider() {
             try {
                 refresh(ctx.applicationContext, manager, ids)
             } finally {
-                pending.finish()
+                pending?.finish()
             }
         }
     }
 
-    companion object {
-        private const val PREFS = "widget"
-        private const val KEY = "last"
+    override fun onDeleted(ctx: Context, ids: IntArray) = ids.forEach {
+        Widgets.forget(ctx, it)
+        store(ctx).edit { remove("last_$it") }
+    }
 
-        private fun ids(ctx: Context): IntArray =
-            AppWidgetManager.getInstance(ctx).getAppWidgetIds(ComponentName(ctx, WeatherWidget::class.java))
+    companion object {
+        private const val LOAD_MS = 20_000L     // дольше Android сам остановит обновление виджета
+        private const val GAP_MS = 5 * 60_000L  // после push — не чаще: серия сообщений не должна будить связь
+
+        private fun store(ctx: Context) = ctx.getSharedPreferences("widget", Context.MODE_PRIVATE)
 
         private fun updateIntent(ctx: Context, ids: IntArray) = Intent(ctx, WeatherWidget::class.java)
             .setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
 
-        /** Обновить все виджеты (при запуске приложения и после отключения телефона). */
+        /** Обновить все виджеты (при запуске приложения, после подключения и отключения телефона). */
         fun updateAll(ctx: Context) {
-            val ids = ids(ctx)
+            val ids = Widgets.ids(ctx)
             if (ids.isNotEmpty()) ctx.sendBroadcast(updateIntent(ctx, ids))
         }
 
-        /** Кнопка 🔄 на виджете: то же обновление, что раз в 30 минут, но сейчас. */
+        /** Пришёл push: предупреждение обновляет виджет сразу, остальные — не чаще раза в 5 минут. */
+        fun afterPush(ctx: Context, kind: String, now: Long = System.currentTimeMillis()) {
+            if (refreshAfterPush(kind, store(ctx).getLong("at", 0), now)) updateAll(ctx)
+        }
+
+        fun refreshAfterPush(kind: String, last: Long, now: Long) = kind == "alert" || now - last >= GAP_MS || now < last
+
+        /** Строка времени на виджете: то же обновление, что раз в 30 минут, но сейчас. */
         private fun refreshButton(ctx: Context): PendingIntent = PendingIntent.getBroadcast(
-            ctx, 2, updateIntent(ctx, ids(ctx)), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            ctx, 2, updateIntent(ctx, Widgets.ids(ctx)), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
         private suspend fun refresh(ctx: Context, manager: AppWidgetManager, ids: IntArray) {
-            val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val conn = Store.load(ctx)
-            if (conn != null) {  // видно, что нажатие 🔄 сработало
-                val loading = RemoteViews(ctx.packageName, R.layout.widget_weather)
-                loading.setTextViewText(R.id.widget_updated, ctx.getString(R.string.widget_loading))
-                ids.forEach { manager.partiallyUpdateAppWidget(it, loading) }
+            if (conn == null) {
+                store(ctx).edit { clear() }
+                return ids.forEach { manager.updateAppWidget(it, message(ctx, R.string.widget_connect)) }
             }
-            val views = if (conn == null) {
-                prefs.edit { remove(KEY) }
-                message(ctx, ctx.getString(R.string.widget_connect))
-            } else {
-                try {
-                    val raw = withTimeout(20_000) { Api(conn).widgetRaw() }
-                    val data = parseWidget(raw)
-                    if (Store.load(ctx) != conn) return updateAll(ctx)  // пока грузилось, телефон отключили
-                    prefs.edit { putString(KEY, raw.toString()) }
-                    render(ctx, data)
-                } catch (e: ApiException) {
-                    when (e.code) {
-                        401 -> {  // телефон отключён в боте — больше не спрашиваем
-                            Store.reject(ctx, conn)
-                            prefs.edit { remove(KEY) }
-                            message(ctx, ctx.getString(R.string.widget_connect))
-                        }
-                        404 -> message(ctx, ctx.getString(R.string.widget_no_place))
-                        else -> cached(ctx, prefs.getString(KEY, null))
-                    }
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    cached(ctx, prefs.getString(KEY, null))
-                } catch (e: Exception) {
-                    cached(ctx, prefs.getString(KEY, null))
+            store(ctx).edit { putLong("at", System.currentTimeMillis()) }
+            val loading = RemoteViews(ctx.packageName, R.layout.widget_weather)     // видно, что нажатие сработало
+            loading.setTextViewText(R.id.widget_updated, "🔄 " + ctx.getString(R.string.widget_loading))
+            ids.forEach { manager.partiallyUpdateAppWidget(it, loading) }
+            // виджеты одного места обновляет один запрос; места загружаются сразу все, предел времени общий
+            coroutineScope {
+                ids.groupBy { Widgets.setup(ctx, it) }.forEach { (setup, same) ->
+                    launch { refreshPlace(ctx, manager, conn, setup, same) }
                 }
             }
-            ids.forEach { manager.updateAppWidget(it, views) }
         }
 
-        private fun cached(ctx: Context, raw: String?): RemoteViews =
-            raw?.let { runCatching { render(ctx, parseWidget(JSONObject(it))) }.getOrNull() }
-                ?: message(ctx, ctx.getString(R.string.widget_offline))
+        private suspend fun refreshPlace(ctx: Context, manager: AppWidgetManager, conn: Connection, setup: String, ids: List<Int>) {
+            var error = 0
+            val raw = try {
+                withTimeoutOrNull(LOAD_MS) { Api(conn).widgetRaw(widgetPlace(setup)).also { parseWidget(it) } }   // не разобрался — как сбой
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiException) {
+                error = e.code
+                null
+            } catch (e: Exception) {
+                null
+            }
+            if (error == 401) Store.reject(ctx, conn)   // телефон отключён в боте — больше не спрашиваем
+            if (Store.load(ctx) != conn) return updateAll(ctx)  // отключили, пока грузилось
+            // пока грузилось, виджету могли выбрать другое место: его загрузка уже идёт
+            ids.filter { Widgets.setup(ctx, it) == setup }.forEach { id ->
+                if (raw != null) store(ctx).edit { putString("last_$id", raw.toString()).putString("place_$id", setup) }
+                manager.updateAppWidget(id, when {
+                    raw != null -> render(ctx, id, parseWidget(raw), fresh = true)
+                    error == 404 -> message(ctx, R.string.widget_no_place)
+                    else -> cached(ctx, id, setup)
+                })
+            }
+        }
 
-        private fun openApp(ctx: Context, place: Place?): PendingIntent {
+        /** Последняя удачная сводка этого виджета — если место с тех пор не сменили. */
+        private fun cached(ctx: Context, id: Int, setup: String): RemoteViews = store(ctx).getString("last_$id", null)
+            ?.takeIf { store(ctx).getString("place_$id", "") == setup }
+            ?.let { runCatching { render(ctx, id, parseWidget(JSONObject(it)), fresh = false) }.getOrNull() }
+            ?: message(ctx, R.string.widget_offline)
+
+        private fun openApp(ctx: Context, id: Int, place: Place?): PendingIntent {
             val intent = Intent(ctx, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             if (place != null) {
                 intent.putExtra(Push.EXTRA_TITLE, place.name).putExtra(Push.EXTRA_BODY, "")
                     .putExtra(Push.EXTRA_LAT, place.lat).putExtra(Push.EXTRA_LON, place.lon).putExtra(Push.EXTRA_NAME, place.name)
             }
-            return PendingIntent.getActivity(ctx, 1, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            // свой номер у каждого виджета: с общим все открывали бы место последнего
+            return PendingIntent.getActivity(ctx, OPEN + id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
 
-        private fun message(ctx: Context, text: String) = RemoteViews(ctx.packageName, R.layout.widget_weather).apply {
+        private const val OPEN = 100_000
+
+        private fun message(ctx: Context, text: Int) = RemoteViews(ctx.packageName, R.layout.widget_weather).apply {
             setTextViewText(R.id.widget_emoji, "🌤")
             setTextViewText(R.id.widget_place, ctx.getString(R.string.app_name))
-            setTextViewText(R.id.widget_line, text)
-            setTextViewText(R.id.widget_updated, "")
-            setTextViewText(R.id.widget_temp, "")
-            setOnClickPendingIntent(R.id.widget_root, openApp(ctx, null))
-            setOnClickPendingIntent(R.id.widget_refresh, refreshButton(ctx))
+            setTextViewText(R.id.widget_line, ctx.getString(text))
+            for (v in listOf(R.id.widget_temp, R.id.widget_range, R.id.widget_rain)) setTextViewText(v, "")
+            setTextViewText(R.id.widget_updated, ctx.getString(R.string.widget_retry))
+            setOnClickPendingIntent(R.id.widget_root, openApp(ctx, 0, null))
+            setOnClickPendingIntent(R.id.widget_updated, refreshButton(ctx))
         }
 
-        private fun render(ctx: Context, w: WidgetData) = RemoteViews(ctx.packageName, R.layout.widget_weather).apply {
+        private fun render(ctx: Context, id: Int, w: WidgetData, fresh: Boolean) = RemoteViews(ctx.packageName, R.layout.widget_weather).apply {
             setTextViewText(R.id.widget_emoji, w.emoji)
             setTextViewText(R.id.widget_place, w.place.name)
-            setTextViewText(R.id.widget_line, widgetLine(ctx, w))
-            setTextViewText(R.id.widget_updated, updatedTime(w.updated)?.let { ctx.getString(R.string.widget_updated, it) }.orEmpty())
+            setTextViewText(R.id.widget_line, w.text)
             setTextViewText(R.id.widget_temp, w.temp?.let { "$it°" }.orEmpty())
-            setOnClickPendingIntent(R.id.widget_root, openApp(ctx, w.place))
+            setTextViewText(R.id.widget_range, if (w.min != null && w.max != null) "${w.min}…${w.max}°" else "")
+            setTextViewText(R.id.widget_rain, w.rain?.takeIf { it > 0 }?.let { "☔\n$it%" }.orEmpty())
+            setTextViewText(R.id.widget_updated,
+                ctx.getString(if (fresh) R.string.widget_updated else R.string.widget_stale, updatedTime(w.updated) ?: "?"))
+            setOnClickPendingIntent(R.id.widget_root, openApp(ctx, id, w.place))
             setOnClickPendingIntent(R.id.widget_updated, refreshButton(ctx))
-            setOnClickPendingIntent(R.id.widget_refresh, refreshButton(ctx))
         }
-
-        private fun widgetLine(ctx: Context, w: WidgetData): String = buildList {
-            if (w.text.isNotBlank()) add(w.text)
-            if (w.min != null && w.max != null) add(ctx.getString(R.string.widget_today, w.min, w.max))
-            if (w.rain != null && w.rain > 0) add(ctx.getString(R.string.widget_rain, w.rain))
-        }.joinToString(", ")
 
         private fun updatedTime(iso: String): String? = runCatching {
             feedTime(OffsetDateTime.parse(iso).toEpochSecond(), LocalDate.now())  // не сегодня — с датой

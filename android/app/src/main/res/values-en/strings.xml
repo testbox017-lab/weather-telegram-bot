@@ -107,16 +107,13 @@
     <string name="exit_close">Close the app</string>
     <string name="logout_done">Phone disconnected</string>
     <string name="logout_offline">Can\'t reach the bot: the phone is disconnected only here. Remove it in the bot: /app revoke</string>
-    <string name="widget_description">Weather now and today for the first of “My places”</string>
+    <string name="widget_description">Weather now and today for the place you choose</string>
     <string name="widget_connect">Open the app and connect the phone</string>
     <string name="widget_no_place">Add a place in the bot or the app</string>
     <string name="widget_offline">Can\'t reach the bot</string>
-    <string name="widget_today">today %1$d…%2$d°</string>
-    <string name="widget_rain">☔ %1$d%%</string>
-    <string name="widget_updated">updated %1$s</string>
+    <string name="widget_updated">🔄 updated %1$s · tap to refresh</string>
     <string name="action_weather">Weather</string>
     <string name="action_snooze">Snooze 1 hour</string>
-    <string name="widget_refresh">Refresh</string>
     <string name="err_too_many">Too many requests. Wait a couple of minutes and try again.</string>
     <string name="err_funnel_off">Internet access (Funnel) is turned off in the bot.</string>
     <string name="connect_no_funnel">This QR code has no Funnel address: internet access is not enabled in the bot (API_FUNNEL_URL).</string>
@@ -127,7 +124,6 @@
     <string name="connect_no_qr_in_photo">No QR code found in the picture. Use a screenshot of the bot\'s QR.</string>
     <string name="connect_already">The phone is already connected. To reconnect: 🚪 Exit → “Sign out”.</string>
     <string name="widget_loading">Updating…</string>
-    <string name="notifications_count">Messages: %1$d</string>
     <string name="settings_language_title">App language</string>
     <string name="exit">🚪 Exit</string>
     <string name="exit_title">Exit</string>
@@ -207,4 +203,23 @@
     <string name="quick_loading">%1$s, updating…</string>
     <string name="quick_stale">⚠️ data as of %1$s</string>
     <string name="tile_no_place">Choose a place</string>
+
+    <!-- вход по отпечатку (AppLock.kt), одинаковый во всех приложениях -->
+    <string name="lock_title">🔒 Fingerprint to open</string>
+    <string name="lock_hint">Fingerprint, face or phone PIN when the app opens. Notifications and the widget stay visible without it.</string>
+    <string name="lock_missing">First set a screen lock on the phone.</string>
+    <string name="lock_confirm">Confirm it\'s you</string>
+    <string name="lock_prompt">Confirm it\'s you to open the app</string>
+    <string name="lock_open">Open</string>
+
+    <!-- раздел «Виджеты» (WidgetCard.kt), одинаковый во всех приложениях -->
+    <string name="widgets_title">🧩 Widgets</string>
+    <string name="widgets_add">➕ Add a Home Screen widget</string>
+    <string name="widgets_hint">You can add several widgets, each with its own place: tap a widget in this list. If the button does nothing, long-press the Home Screen → “Widgets” (on Xiaomi and POCO it is at the bottom of the list, “Android widgets”).</string>
+    <string name="widgets_setup">Widget settings</string>
+    <string name="widgets_connect">📱 Connect the phone to the bot in the app</string>
+    <string name="widget_place">Place</string>
+    <string name="widget_first_place">The first of “My places”</string>
+    <string name="widget_stale">⚠️ no connection, data from %1$s · 🔄 refresh</string>
+    <string name="widget_retry">🔄 tap to refresh</string>
 </resources>

@@ -12,11 +12,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,8 +37,9 @@ import kotlinx.coroutines.launch
 
 /**
  * «⚙️ Ещё». Порядок разделов единый для приложений всех ботов (образец — «Монитор»): разделы бота,
- * подключение, push, отпечаток, язык, обновление приложения, выход.
+ * подключение, push, отпечаток, виджеты, язык, обновление приложения, выход.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsTab(api: Api, conn: Connection, modifier: Modifier, onExit: () -> Unit) {
     val res = LocalResources.current
@@ -44,19 +47,23 @@ fun SettingsTab(api: Api, conn: Connection, modifier: Modifier, onExit: () -> Un
     var error by remember { mutableStateOf<String?>(null) }
     var tries by remember { mutableIntStateOf(0) }
     var askLang by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
     // Без общей загрузки: уведомления, язык и обновление приложения нужны и без связи с ботом
     LaunchedEffect(conn, tries) {
-        error = null
+        busy = true
         try {
             me = api.me()
+            error = null
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             error = errorText(res, e)
+        } finally {
+            busy = false
         }
     }
-    Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
+    PullToRefreshBox(isRefreshing = busy, onRefresh = { tries++ }, modifier = modifier.fillMaxSize()) { Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(stringResource(R.string.settings_server, conn.url))
@@ -72,13 +79,15 @@ fun SettingsTab(api: Api, conn: Connection, modifier: Modifier, onExit: () -> Un
         }
         PushSection(api, me)
         QuickAccessCard()
+        AppLockCard()
         AuthSwitch()
+        WidgetsCard()
         OutlinedButton(onClick = { askLang = true }, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.settings_language))
         }
         UpdateCard(ready = me != null || error != null)
         Button(onClick = onExit, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.exit)) }
-    }
+    } }
     if (askLang) LanguageDialog { askLang = false }
 }
 
