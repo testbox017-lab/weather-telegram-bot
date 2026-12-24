@@ -9,6 +9,16 @@ public record Place(string Name = "", double Lat = 0, double Lon = 0)
     /// <summary>Одно и то же место: имя у него могли поменять.</summary>
     public string Id => string.Create(CultureInfo.InvariantCulture, $"{Lat:0.####};{Lon:0.####}");
 
+    /// <summary>То же место, найденное ещё раз: имя совпало, координаты разошлись меньше чем на 0,1°.</summary>
+    public bool Same(Place p) => Id == p.Id || Name == p.Name && Math.Abs(Lat - p.Lat) < 0.1 && Math.Abs(Lon - p.Lon) < 0.1;
+
+    /// <summary>«Бахмач, Черниговская область, Украина» → «Бахмач» и остальное; «Точка 48.76, 36.96» не делится.</summary>
+    public (string Town, string Region) Split()
+    {
+        var i = Name.IndexOf(", ", StringComparison.Ordinal);
+        return i > 0 && i + 2 < Name.Length && char.IsLetter(Name[i + 2]) ? (Name[..i], Name[(i + 2)..]) : (Name, "");
+    }
+
     /// <summary>Записать и прочитать одной строкой: «51.18;32.83;Бахмач» (так место приходит и в сообщении бота).</summary>
     public string Pack() => $"{Id};{Name}";
 

@@ -12,8 +12,8 @@ namespace BotApp.Shots;
 internal static class Own
 {
     private static readonly double Now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-    private static readonly Place Home = new("Бахмач", 51.18, 32.83), Kyiv = new("Киев, Украина", 50.45, 30.52), Lviv = new("Львов, Украина", 49.84, 24.03);
-    private static readonly List<Place> Mine = [Home, new("Дача", 51.05, 31.89)];
+    private static readonly Place Home = new("Бахмач", 51.18, 32.83), Point = new("Точка 48.76, 36.96", 48.76, 36.96), Long = new("Белгород-Днестровский, Одесская область, Украина", 46.19, 30.35), Kyiv = new("Киев, Украина", 50.45, 30.52), Lviv = new("Львов, Украина", 49.84, 24.03);
+    private static readonly List<Place> Mine = [Home, new("Дача", 51.05, 31.89), Point, Long];
 
     public static readonly List<BotEvent> Notes =
     [
@@ -38,7 +38,7 @@ internal static class Own
     public static object? Answer(string request, string path) => path switch
     {
         _ when request.StartsWith("POST") => new Done("Готово: изменение сохранено."),
-        "/places" => new PlacesResp(Mine, [Home, Kyiv], Home),
+        "/places" => new PlacesResp(Mine, [Home, Kyiv, Long with { Lat = 46.2 }], Home),
         "/weather" => new WeatherResp(request.Contains("days=7") ? WeekText : TodayText, [File(request.Contains("days=7") ? "daily.png" : "hourly.png")]),
         "/table" => new WeatherResp(TableText),
         "/search" => new PlacesResp([Lviv, new("Львов, Одесская область, Украина", 46.9, 30.1)]),
@@ -54,6 +54,7 @@ internal static class Own
         w.Go("weather");
         Wait(w);
         if (!Shows(w, "Мои места") || !Shows(w, "Недавние")) Failed.Add("Нет списка мест");
+        if (All<ListBoxItem>(w).Count(i => i.Tag is Place p && p.Name == Long.Name) != 1) Failed.Add("Место повторяется в «Недавних»");
         ShotTall(w, "weather-tall");
         var was = w.Width;
         w.Width = 1500;
