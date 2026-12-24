@@ -54,15 +54,15 @@ public class WeatherPage : UserControl, IPage, ILive
     private UIElement List(PlacesResp r)
     {
         var saved = r.Places ?? [];
-        var recent = (r.Recent ?? []).Where(p => saved.All(s => s.Id != p.Id)).ToList();
+        var recent = (r.Recent ?? []).Where(p => !saved.Any(p.Same)).ToList();
         var all = saved.Concat(recent).ToList();
         if (_at == null && (all.FirstOrDefault() ?? r.Last) is { } first) (_at, _saved) = (first, saved.Count > 0);
         if (_at == null) _right.Content = Ui.Text("Мест пока нет: найдите город кнопкой слева.");
         else
         {
             // имя и «моё ли место» знает бот: место могли переименовать или удалить
-            var now = all.FirstOrDefault(p => p.Id == _at.Id) ?? _at;
-            var mine = saved.Any(p => p.Id == _at.Id);
+            var now = all.FirstOrDefault(p => p.Id == _at.Id) ?? all.FirstOrDefault(_at.Same) ?? _at;
+            var mine = saved.Contains(now);
             if (now != _at || mine != _saved || _right.Content == null) { (_at, _saved) = (now, mine); Show(); }
         }
         var col = _list = new StackPanel();
@@ -73,10 +73,16 @@ public class WeatherPage : UserControl, IPage, ILive
             head.Margin = new Thickness(0, col.Children.Count == 0 ? 0 : 14, 0, 6);
             col.Children.Add(head);
             var list = new ListBox { BorderThickness = new Thickness(0), Background = null, Margin = new Thickness(-6, 0, 0, 0) };
+            // длинное имя сокращается, а не прокручивается вбок: полоса прокрутки закрывала бы строку
+            ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
+            ScrollViewer.SetVerticalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
             Ui.PassWheel(list);
             foreach (var p in items)
             {
-                var item = new ListBoxItem { Content = Ui.Text(p.Name, wrap: false), Tag = p, IsSelected = p.Id == _at?.Id, Padding = new Thickness(10, 7, 10, 7) };
+                var (town, region) = p.Split();
+                var small = region == "" ? null : Ui.Small(region);
+                if (small != null) (small.TextWrapping, small.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
+                var item = new ListBoxItem { Content = Ui.Column(0, Ui.Text(town, wrap: false), small), ToolTip = p.Name, HorizontalContentAlignment = HorizontalAlignment.Stretch, Tag = p, IsSelected = p.Id == _at?.Id, Padding = new Thickness(10, 7, 10, 7) };
                 System.Windows.Automation.AutomationProperties.SetName(item, p.Name);
                 list.Items.Add(item);
             }
@@ -103,7 +109,7 @@ public class WeatherPage : UserControl, IPage, ILive
         Pick(p, saved: false);
         // выделить найденное, а если его в списке нет — никакое
         foreach (var item in _list.Children.OfType<ListBox>().SelectMany(l => l.Items.OfType<ListBoxItem>()).ToList())
-            item.IsSelected = item.Tag is Place t && t.Id == p.Id;
+            item.IsSelected = item.Tag is Place t && t.Same(p);
     }
 
     private void Pick(Place p, bool saved)

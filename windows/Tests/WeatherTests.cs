@@ -8,6 +8,19 @@ public class WeatherApiTests
     private static readonly Place Bakhmach = new("Бахмач; центр", 51.18, -32.83);
 
     [Fact]
+    public void PlaceNameSplitsAndRepeatsAreFound()
+    {
+        Assert.Equal(("Бахмач", "Черниговская область, Украина"), new Place("Бахмач, Черниговская область, Украина").Split());
+        Assert.Equal(("Точка 48.76, 36.96", ""), new Place("Точка 48.76, 36.96").Split());
+        Assert.Equal(("Дача", ""), new Place("Дача").Split());
+        var home = new Place("Бахмач", 51.18, 32.83);
+        Assert.True(home.Same(new("Бахмач", 51.1833, 32.8299)));
+        Assert.True(home.Same(new("Дом", 51.18, 32.83)));
+        Assert.False(home.Same(new("Бахмач", 49, 32.83)));
+        Assert.False(home.Same(new("Конотоп", 51.2, 32.83)));
+    }
+
+    [Fact]
     public void PlacePacksAsInBotMessage()
     {
         Assert.Equal("51.18;-32.83;Бахмач; центр", Bakhmach.Pack());
