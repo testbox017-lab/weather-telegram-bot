@@ -54,7 +54,7 @@ internal static class Own
         w.Go("weather");
         Wait(w);
         if (!Shows(w, "Мои места") || !Shows(w, "Недавние")) Failed.Add("Нет списка мест");
-        ShotTall(w, "weather-tall", 1100);
+        ShotTall(w, "weather-tall");
         var was = w.Width;
         w.Width = 1500;
         Shot(w, "weather-wide");
