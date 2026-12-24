@@ -78,6 +78,7 @@ internal static class Own
         Wait(w);
         if (Button(w, "⭐ В «Мои места»") == null) Failed.Add("Найденный город не открылся");
         Shot(w, "weather-found");
+        if (All<ListBoxItem>(w).Any(i => i is { IsSelected: true, Tag: Place })) Failed.Add("После поиска выделено другое место");
 
         w.Go("alerts");
         Wait(w);

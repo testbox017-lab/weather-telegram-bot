@@ -22,6 +22,8 @@ public class WeatherPage : UserControl, IPage, ILive
     private bool _saved;
     private DateTime _read;
 
+    private StackPanel _list = new();   // места слева
+
     /// <param name="open">Место из сообщения бота; null — то, что смотрели в прошлый раз.</param>
     public WeatherPage(Shell shell, BotApi api, Place? open)
     {
@@ -63,7 +65,7 @@ public class WeatherPage : UserControl, IPage, ILive
             var mine = saved.Any(p => p.Id == _at.Id);
             if (now != _at || mine != _saved || _right.Content == null) { (_at, _saved) = (now, mine); Show(); }
         }
-        var col = new StackPanel();
+        var col = _list = new StackPanel();
         void Group(string title, List<Place> items)
         {
             if (items.Count == 0) return;
@@ -97,7 +99,11 @@ public class WeatherPage : UserControl, IPage, ILive
     private void Find()
     {
         var d = new SearchDialog(_api);
-        if (d.Ask() && d.Found is { } p) Pick(p, saved: false);
+        if (!d.Ask() || d.Found is not { } p) return;
+        Pick(p, saved: false);
+        // выделить найденное, а если его в списке нет — никакое
+        foreach (var item in _list.Children.OfType<ListBox>().SelectMany(l => l.Items.OfType<ListBoxItem>()).ToList())
+            item.IsSelected = item.Tag is Place t && t.Id == p.Id;
     }
 
     private void Pick(Place p, bool saved)

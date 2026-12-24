@@ -27,7 +27,9 @@ public class AlertsPage : UserControl
             edit ? Ui.Toggles((a.Kinds ?? []).Select(k => (k, k.Label, k.On)), (k, on) =>
                     Ask($"{(on ? "Включить" : "Выключить")} «{k.Label}» для «{a.Name}»?", () => _api.ToggleAlert(a.Id, k.Code)))
                 : Ui.Text(string.Join(", ", (a.Kinds ?? []).Where(k => k.On).Select(k => k.Label)) is var on && on != "" ? on : "Все виды выключены"),
-            edit ? Ui.Buttons(Ui.Button("🗑 Выключить все", () => Ask($"Выключить все предупреждения для «{a.Name}»?", () => _api.DeleteAlerts(a.Id), danger: true))) : null)))]));
+            !edit ? null : (a.Kinds ?? []).Any(k => k.On)
+                ? Ui.Buttons(Ui.Button("🗑 Выключить все", () => Ask($"Выключить все предупреждения для «{a.Name}»?", () => _api.DeleteAlerts(a.Id), danger: true)))
+                : Ui.Buttons(Ui.Button("🗑 Убрать из списка", () => Ask($"Убрать «{a.Name}» из предупреждений?", () => _api.DeleteAlerts(a.Id)))))))]));
     }
 
     /// <summary>true — бот изменение принял.</summary>
