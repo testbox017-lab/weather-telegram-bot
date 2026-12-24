@@ -115,7 +115,12 @@ Telegram-бот @MyWeatherOpenMeteobot на Python 3 + aiogram 3. Погода �
   Правки только в `android/` бота не передеплоивают. Обновление в приложении: HEAD `github.com/…/releases/latest`
   (не api.github.com — лимит 60/ч). Локально: `cd android && ./gradlew assembleDebug lintDebug testDebugUnitTest`
   (нужен Android SDK; облачному контейнеру — доступ к dl.google.com, Maven Central иногда отвечает 429 — повторить).
-- Windows: `start_bot.bat` / `stop_bot.bat` / `backup_pull.bat` (скачать свежий бэкап с сервера).
+- `windows/` — приложение для ПК (с 24.12.2026): C#, WPF .NET 10, Velopack + мастер Inno Setup, подробности — `windows/README.md`.
+  Папки `Shared`, `installer/setup.iss`, `.github/scripts/win-*`, `tests/test_win_feed.py` и `windows.yml` (кроме имён в `env`) одинаковы в
+  «Тревогах», «Погоде» и BankInfo: меняете — перенесите. Бот: `GET /api/v1/events?after=` (`api.events`: лента `AppFeed` по возрастанию
+  номера, `reset` — база заведена заново, `silent` — ночное). Выпуски `win-vX.Y.Z` + постоянный `win-latest`, оба prerelease; номер —
+  `windows/version.txt` и `win-version.sh`. `packId` (`Lab.Weather`) не менять. Экраны проверяет только CI (`windows/Shots`).
+- Запуск бота на Windows: `start_bot.bat` / `stop_bot.bat` / `backup_pull.bat` (скачать свежий бэкап с сервера).
 
 Данные пользователей — SQLite `bot.db` в `DATA_DIR` (на сервере `/opt/weather-bot/data`, в git не попадает).
 Таблица `kv(store, key, value JSON)`: одно хранилище = `store` с именем прежнего файла (`saved_places`,

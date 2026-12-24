@@ -3,8 +3,11 @@ name: tests
 on:
   push:
     branches: [main]
-    paths-ignore:      # правки только Android-приложения не перезапускают бота на сервере
+    paths-ignore:      # правки только приложений не перезапускают бота на сервере
       - "android/**"
+      - "windows/**"
+      - ".github/workflows/windows.yml"
+      - ".github/scripts/win-*"
   pull_request:
   workflow_dispatch:   # ручной запуск: тесты + деплой
 

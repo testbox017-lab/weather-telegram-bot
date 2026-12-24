@@ -152,6 +152,13 @@ Docker (`docker compose up -d --build`) или systemd — пошагово в [
    и запустите `python bot.py`. Переменная окружения `BOT_TOKEN` тоже работает.
 Бот работает, пока запущен скрипт. Для работы 24/7 его можно разместить на VPS или в облаке.
 
+## Приложение для Windows
+
+Погода с графиками, предупреждения, рассылки и поездки на ПК и уведомления Windows, пока ПК включён. Скачать:
+[Weather-Setup.exe](https://github.com/testbox017-lab/weather-telegram-bot/releases/download/win-latest/Weather-Setup.exe),
+подключить — `/app add ПК` и «📋 Вставить ссылку». Код (C#, WPF, .NET 10) и подробности — [windows/README.md](windows/README.md).
+Боту нужны `API_PORT` и `API_FUNNEL_URL`; новые сообщения приложение берёт из `GET /api/v1/events?after=<номер>`.
+
 ## Устройство кода
 
 - `bot.py` — запуск: диспетчер, роутеры, фоновые задачи (рассылки, предупреждения, напоминания о поездках).

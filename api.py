@@ -508,6 +508,37 @@ async def feed(request: web.Request) -> web.Response:
     return web.json_response({"items": items, "more": len(rows) > limit})
 
 
+EVENTS_PAGE = 50
+HEAD_LIMIT = 150
+
+
+def event_item(r: dict) -> dict:
+    """Запись ленты для уведомления на ПК: первая строка — заголовок; если она длинная, заголовок — по виду."""
+    head, _sep, text = r["text"].strip().partition("\n")
+    if not head or len(head) > HEAD_LIMIT:
+        head, text = _(push.KINDS.get(r["kind"], push.KINDS["alert"])), r["text"]
+    p = r.get("place")
+    return {"id": r["id"], "ts": r["sent"], "cat": r["kind"], "head": head, "text": text.strip(),
+            "key": "" if r["key"] == r["kind"] else r["key"],  # общий ключ вида — не «то же самое сообщение»
+            "silent": bool(r.get("silent")), "open": f"{p['lat']};{p['lon']};{p['name']}" if p else ""}
+
+
+async def events(request: web.Request) -> web.Response:
+    """Лента для приложения на ПК: push у Windows нет, приложение спрашивает само раз в 30 с. Сообщения новее after,
+    старые первыми; без after — только номер последнего. after больше последнего (лента начата заново) — reset."""
+    uid = _user(request)
+    last = core.app_feed.last_id(uid)
+    try:
+        after = int(request.query["after"]) if "after" in request.query else None
+    except ValueError:
+        return _error(400, "bad number")
+    out = {"events": [], "last": last, "more": False, "reset": after is not None and after > last}
+    if after is not None and not out["reset"]:
+        rows = core.app_feed.after(uid, after, EVENTS_PAGE + 1)
+        out.update(events=[event_item(r) for r in rows[:EVENTS_PAGE]], more=len(rows) > EVENTS_PAGE)
+    return web.json_response(out)
+
+
 async def search(request: web.Request) -> web.Response:
     """Поиск города для «добавить место»: тот же геокодер, что у бота (Open-Meteo + Nominatim)."""
     q = " ".join((request.query.get("q") or "").split())
@@ -651,6 +682,7 @@ def build_app(tokens, bot=None) -> web.Application:
     app.router.add_get("/api/v1/trips", trips)
     app.router.add_get("/api/v1/search", search)
     app.router.add_get("/api/v1/feed", feed)
+    app.router.add_get("/api/v1/events", events)
     app.router.add_post("/api/v1/push", register_push)
     app.router.add_post("/api/v1/push/test", push_test)
     app.router.add_post("/api/v1/logout", logout)
