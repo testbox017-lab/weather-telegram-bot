@@ -64,6 +64,13 @@ Docker (`docker compose up -d --build`) or systemd, step by step in [DEPLOY.md](
 
 `start_bot.bat` starts the bot in a minimized window (logs in `bot.log`) and won't start a second copy; `stop_bot.bat` stops it.
 
+## Windows app
+
+Forecasts with charts, warnings, scheduled forecasts and trips on a PC, plus Windows notifications while the PC is on (Russian UI).
+Download [Weather-Setup.exe](https://github.com/testbox017-lab/weather-telegram-bot/releases/download/win-latest/Weather-Setup.exe),
+link it with `/app add PC` and "Paste link". Code (C#, WPF, .NET 10) and details: [windows/README.md](windows/README.md). The bot
+needs `API_PORT` and `API_FUNNEL_URL`; the app polls `GET /api/v1/events?after=<id>`.
+
 ## Code layout
 
 - `bot.py`: entry point: dispatcher, routers, background jobs (scheduled forecasts and warnings).

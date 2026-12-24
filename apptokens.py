@@ -267,7 +267,7 @@ class QrQueue:
 
 class AppFeed:
     """Лента сообщений бота для приложения: id пользователя → последние FEED_LIMIT записей
-    {id, kind, key, text, sent, place?}; хранилище «app_feed» в bot.db.
+    {id, kind, key, text, sent, place?, silent?}; хранилище «app_feed» в bot.db.
 
     Пишется только для чатов, где подключено приложение (/app add), — иначе лента копилась бы зря.
     Текст — уже без HTML (push.plain), как в уведомлении; заголовок приложение получает по виду (kind)."""
@@ -288,13 +288,15 @@ class AppFeed:
             logging.exception("не удалось сохранить %s", self.path)
 
     def add(self, user_id: int, kind: str, key: str, text: str, place: dict | None = None,
-            now: float | None = None) -> int:
+            now: float | None = None, silent: bool = False) -> int:
         """Добавить сообщение; возвращает его номер (растёт в пределах чата)."""
         rows = self._data.setdefault(str(user_id), [])
         new_id = (rows[-1]["id"] + 1) if rows else 1
         row = {"id": new_id, "kind": kind, "key": key, "text": text, "sent": int(now if now is not None else time.time())}
         if place:
             row["place"] = place
+        if silent:
+            row["silent"] = True
         rows.append(row)
         del rows[:-FEED_LIMIT]
         self._save()
@@ -306,6 +308,14 @@ class AppFeed:
         if before is not None:
             rows = [r for r in rows if r["id"] < before]
         return list(reversed(rows[-limit:])) if limit > 0 else []
+
+    def after(self, user_id: int, last: int, limit: int) -> "list[dict]":  # в кавычках: имя list занято методом выше
+        """Новее номера last, старые первыми."""
+        return [r for r in self._data.get(str(user_id), []) if r["id"] > last][:limit]
+
+    def last_id(self, user_id: int) -> int:
+        rows = self._data.get(str(user_id))
+        return rows[-1]["id"] if rows else 0
 
     def clear(self, user_id: int) -> None:
         if self._data.pop(str(user_id), None) is not None:

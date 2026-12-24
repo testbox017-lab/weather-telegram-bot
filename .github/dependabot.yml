@@ -33,3 +33,9 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+
+  - package-ecosystem: nuget      # приложение для ПК; Velopack обновлять вместе с vpk в windows.yml
+    directory: /windows/App
+    schedule:
+      interval: monthly
+      timezone: Europe/Kyiv

@@ -226,7 +226,7 @@ def feed(user_id: int, kind: str, text_html: str, key: str = "", place=None) -> 
     kind = kind if kind in KINDS else "alert"
     where = place_json(place)
     try:
-        msg_id = core.app_feed.add(user_id, kind, key or kind, plain(text_html), where)
+        msg_id = core.app_feed.add(user_id, kind, key or kind, plain(text_html), where, silent=quiet())
     except Exception:  # лента — дополнение: сбой не должен мешать отправке
         logging.exception("push: не удалось записать сообщение в ленту")
         msg_id = 0

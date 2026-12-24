@@ -370,3 +370,41 @@ async def test_push_goes_out_when_telegram_is_down_and_is_not_repeated(tokens, f
     await asyncio.gather(*push._tasks)
     assert [d["body"] for _, d in fcm.sent] == ["прогноз 1", "мороз", "гроза", "завтра"]
     assert not [k for k in push._early if k[1] == "sub"]
+
+
+# ---------- Лента для приложения на ПК (/events) ----------
+
+@pytest.mark.asyncio
+async def test_events_after_number(client, tokens, monkeypatch):
+    async def get(q=""):
+        r = await client.get("/api/v1/events" + q, headers=client.headers)
+        assert r.status == 200
+        return await r.json()
+
+    assert await get() == {"events": [], "last": 0, "more": False, "reset": False}
+    core.app_feed.add(UID, "alert", "frost:1", "❄️ Бахмач\nЗаморозок до −3°", {"name": "Бахмач", "lat": 51.18, "lon": 32.83}, now=100)
+    core.app_feed.add(UID, "sub", "sub", "x" * 200, now=200, silent=True)
+    core.app_feed.add(1, "alert", "k", "чужой")
+    body = await get("?after=0")
+    assert body["events"] == [
+        {"id": 1, "ts": 100, "cat": "alert", "head": "❄️ Бахмач", "text": "Заморозок до −3°", "key": "frost:1",
+         "silent": False, "open": "51.18;32.83;Бахмач"},
+        {"id": 2, "ts": 200, "cat": "sub", "head": "🔔 Рассылка", "text": "x" * 200, "key": "", "silent": True, "open": ""}]
+    assert [e["id"] for e in (await get("?after=1"))["events"]] == [2]
+    assert (await get("?after=2"))["events"] == []
+    assert (await get("?after=9"))["reset"] is True  # лента начата заново
+    monkeypatch.setattr(api, "EVENTS_PAGE", 1)
+    body = await get("?after=0")
+    assert body["more"] is True and [e["id"] for e in body["events"]] == [1]
+    assert (await client.get("/api/v1/events?after=x", headers=client.headers)).status == 400
+    assert (await client.get("/api/v1/events")).status == 401
+
+
+@pytest.mark.asyncio
+async def test_feed_remembers_quiet_hours(tokens, fcm, monkeypatch):
+    tokens.issue(UID, "ПК")
+    monkeypatch.setattr(push, "quiet", lambda now=None: True)
+    push.feed(UID, "alert", "ночью")
+    monkeypatch.setattr(push, "quiet", lambda now=None: False)
+    push.feed(UID, "alert", "днём")
+    assert [bool(r.get("silent")) for r in core.app_feed.list(UID)] == [False, True]
