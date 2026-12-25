@@ -705,11 +705,45 @@ async def test_qr_token_via_tailnet_still_works_for_old_app(funnel, stores):
 
 
 @pytest.mark.asyncio
-async def test_qr_token_expires_for_funnel(funnel, stores):
+async def test_unused_qr_token_expires_everywhere(funnel, stores):
     qr = stores.issue(UID, "Pixel", qr=True,
                       now=datetime.now(timezone.utc) - timedelta(seconds=apptokens.QR_LINK_TTL + 1))
     assert (await funnel.post("/api/v1/link", headers=hdr(qr))).status == 401
-    assert stores.check(qr)  # через Tailscale старое приложение ещё может
+    assert (await funnel.post("/api/v1/link", headers=hdr(qr, public=False))).status == 401
+    assert (await funnel.get("/api/v1/places", headers=hdr(qr, public=False))).status == 401
+
+
+@pytest.mark.asyncio
+async def test_old_app_living_on_qr_token_is_not_cut_off(funnel, stores):
+    """Приложение без /link осталось с токеном из QR: им уже пользовались — срок его не касается."""
+    past = datetime.now(timezone.utc) - timedelta(days=3)
+    qr = stores.issue(UID, "Old", qr=True, now=past)
+    stores.touch(qr, now=past + timedelta(minutes=1))
+    assert stores.drop_expired() == []
+    assert (await funnel.get("/api/v1/places", headers=hdr(qr, public=False))).status == 200
+
+
+def test_drop_expired_removes_only_unused_qr(tmp_path):
+    path = tmp_path / "app_tokens.json"
+    t = AppTokens(path)
+    now = datetime(2026, 12, 25, 12, 0, tzinfo=timezone.utc)
+    old = now - timedelta(minutes=11)
+    t.issue(UID, "Unused", qr=True, now=old)
+    t.issue(UID, "Fresh", qr=True, now=now)
+    t.issue(UID, "Permanent", now=old)  # без QR, ещё не подключалось — не трогаем
+    t.link(t.issue(UID, "Linked", qr=True, now=old))
+    assert [r["name"] for r in t.drop_expired(now)] == ["Unused"]
+    assert sorted(r["name"] for r in AppTokens(path).list(UID)) == ["Fresh", "Linked", "Permanent"]
+    assert t.drop_expired(now) == []
+
+
+@pytest.mark.asyncio
+async def test_qr_cleaner_drops_unused_token(stores):
+    stores.issue(UID, "Unused", qr=True, now=datetime.now(timezone.utc) - timedelta(hours=1))
+    task = asyncio.create_task(app_router.qr_cleaner(FakeBot(), every=60))
+    await asyncio.sleep(0.05)
+    task.cancel()
+    assert stores.list(UID) == []
 
 
 def test_qr_valid_and_link_unknown(tmp_path):

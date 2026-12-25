@@ -13,7 +13,12 @@ pytestmark = pytest.mark.skipif(os.name == "nt" or not shutil.which("bash") or n
 
 FAKE_DOCKER = """#!/bin/bash
 case "$1" in
-  inspect) [ -f "$W/missing" ] && exit 1; cat "$W/inspect" ;;
+  inspect) [ -f "$W/missing" ] && exit 1
+    case "$3" in
+      *Health.Log*) cat "$W/health_log" 2>/dev/null ;;
+      *Health*) cat "$W/health" 2>/dev/null ;;
+      *) cat "$W/inspect" ;;
+    esac ;;
   logs) cat "$W/logs" 2>/dev/null ;;
 esac
 """
@@ -119,6 +124,42 @@ def test_crash_restart_reported_once(box):
     assert box.run() == []
     box.container("running", 0, started="2026-11-15T09:00:00Z")  # деплой: новый контейнер, счётчик с нуля
     assert box.run() == []
+
+
+def test_hung_bot_reported_and_recovered(box):
+    """Контейнер работает, но HEALTHCHECK не проходит: раньше сторож молчал."""
+    (box.w / "health").write_text("healthy\n")
+    assert box.run() == []
+    (box.w / "health").write_text("unhealthy\n")
+    (box.w / "health_log").write_text("ok\n\nметка не обновлялась 400 с: бот завис\n\n")
+    sent = box.run()
+    assert len(sent) == 1 and "бот завис или без связи — метка не обновлялась 400 с" in sent[0]
+    assert box.run() == []
+    (box.w / "health").write_text("starting\n")  # перезапустили: ещё неизвестно, помогло ли
+    assert box.run() == []
+    (box.w / "health").write_text("healthy\n")
+    sent = box.run()
+    assert len(sent) == 1 and sent[0].startswith("🟢 Снова в порядке: бот завис")
+
+
+def test_hung_alert_kept_while_container_down_or_deploying(box):
+    import fcntl
+
+    (box.w / "health").write_text("unhealthy\n")
+    assert len(box.run()) == 1
+    with open(box.w / "deploy.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        assert box.run() == []
+    box.container("exited", 0)
+    sent = box.run()
+    assert len(sent) == 1 and "контейнер не работает" in sent[0]  # без ложного «снова в порядке»
+
+
+def test_long_russian_error_is_valid_utf8(box):
+    box.run()
+    (box.w / "logs").write_text("ERROR:root:x" + "ы" * 300 + "\n", encoding="utf-8")
+    sent = box.run()  # read_text упал бы на обрезанной посередине букве
+    assert len(sent) == 1 and "ыыы" in sent[0]
 
 
 def test_log_errors_rate_limited(box):
