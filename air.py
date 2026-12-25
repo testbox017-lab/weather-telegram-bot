@@ -1,6 +1,8 @@
 """Качество воздуха и пыльца (Open-Meteo Air Quality API, модели CAMS)."""
 from __future__ import annotations
 
+from html import escape
+
 from i18n import N_, _
 
 AIR_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
@@ -137,7 +139,7 @@ def format_waqi(name: str, data: dict, lat: float, lon: float, pollen: dict | No
     """data — поле data ответа WAQI feed; pollen — current из Open-Meteo для строки о пыльце (или None)."""
     lines = [_("🌫 <b>Воздух — {name}</b>", name=name), ""]
     city = data.get("city") or {}
-    station = city.get("name") or _("станция без названия")
+    station = escape(city.get("name") or "") or _("станция без названия")
     geo = city.get("geo") or []
     dist = distance_km(lat, lon, float(geo[0]), float(geo[1])) if len(geo) == 2 else None
     aqi = data.get("aqi")

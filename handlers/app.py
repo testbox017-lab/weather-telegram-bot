@@ -178,7 +178,7 @@ async def add_device(m: Message, name: str) -> None:
         sent = await m.answer_photo(BufferedInputFile(png, filename="app.png"), caption="\n".join(lines))
     except Exception:
         logging.exception("app qr error")
-        core.app_tokens.revoke(m.from_user.id, name)
+        core.app_tokens.revoke_token(token)  # не по имени: «2» — это ещё и номер чужого устройства в списке
         await m.answer(_("Не удалось сделать QR-код, попробуйте позже 🙏"))
         return
     core.app_qr.add(m.chat.id, sent.message_id, datetime.now(timezone.utc) + timedelta(seconds=QR_TTL))

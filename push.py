@@ -74,6 +74,7 @@ def _b64(raw: bytes) -> str:
 
 RETRY_DELAYS = (2, 5, 15, 30, 60)  # паузы (с) между повторами, если Google или сеть временно недоступны
 EARLY_TTL = 2 * 3600               # столько помним push, ушедший раньше неудачной отправки в Telegram
+EARLY_TTL_SUB = 1800               # рассылку повторяют 10 минут, а следующая («каждый час») — уже новая
 
 
 class Temporary(Exception):
@@ -254,7 +255,7 @@ def feed_first(user_id: int, kind: str, text_html: str, key: str = "", place=Non
     """feed() до отправки в Telegram: его сбой или задержка не задерживают push. После удачной отправки
     вызвать told(результат); без этого повтор того же сообщения в течение EARLY_TTL push не дублирует."""
     now = time.monotonic()
-    for k in [k for k, at in _early.items() if now - at >= EARLY_TTL]:
+    for k in [k for k, at in _early.items() if now - at >= (EARLY_TTL_SUB if k[1] == "sub" else EARLY_TTL)]:
         del _early[k]
     ident = _ident(user_id, kind, text_html, key)
     if ident not in _early:

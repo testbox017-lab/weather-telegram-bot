@@ -9,6 +9,7 @@ import subprocess
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from html import escape
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -162,7 +163,7 @@ def _dot(ok: bool) -> str:
 
 def format_check(c: Check) -> str:
     if not c.ok:
-        return _("🔴 {name}: ошибка — {detail}", name=c.name, detail=_(c.detail))
+        return _("🔴 {name}: ошибка — {detail}", name=c.name, detail=escape(_(c.detail)))
     extra = f"{c.detail}, " if c.detail else ""
     slow = _(" — медленно") if c.ms > SLOW_MS else ""
     return _("🟢 {name}: {extra}{ms} мс{slow}", name=c.name, extra=extra, ms=c.ms, slow=slow)

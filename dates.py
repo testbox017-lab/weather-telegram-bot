@@ -24,6 +24,24 @@ RELATIVE = {"сегодня": 0, "завтра": 1, "послезавтра": 2,
 _DATE_RE = re.compile(r"^(\d{1,2})[./-](\d{1,2})(?:[./-](\d{2}|\d{4}))?$")
 
 
+NEAR = timedelta(days=31)  # дата без года ближе этого срока через Новый год — это соседний год
+
+
+def full_date(d: int, mo: int, y: int | None, today: date) -> date | None:
+    """День, месяц и, может быть, год → дата. Без года — текущий год, но в декабре «05.01» — ближайший январь,
+    а в начале января «31.12» — только что прошедший декабрь."""
+    try:
+        day = date(y or today.year, mo, d)
+        if y is None:
+            if day < today and date(today.year + 1, mo, d) - today <= NEAR:
+                return date(today.year + 1, mo, d)
+            if day > today and today - date(today.year - 1, mo, d) <= NEAR:
+                return date(today.year - 1, mo, d)
+    except ValueError:
+        return None
+    return day
+
+
 def parse_date(text: str | None, today: date) -> date | None:
     """«21.11», «21.11.2026», «21.11.26», «завтра» → date; None, если не дата."""
     t = (text or "").strip().lower()
@@ -33,11 +51,7 @@ def parse_date(text: str | None, today: date) -> date | None:
     if not m:
         return None
     d, mo, y = m.groups()
-    year = today.year if y is None else int(y) + (2000 if len(y) == 2 else 0)
-    try:
-        return date(year, int(mo), int(d))
-    except ValueError:
-        return None
+    return full_date(int(d), int(mo), None if y is None else int(y) + (2000 if len(y) == 2 else 0), today)
 
 
 def split_date_args(args: str | None, today: date) -> tuple[date | None, str]:

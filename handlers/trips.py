@@ -51,8 +51,8 @@ def list_markup(items: list[dict]) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-async def trip_text(trip: dict, today: date) -> str:
-    """Прогноз всех городов маршрута (параллельно) → текст по дням."""
+async def trip_text(trip: dict, today: date, strict: bool = False) -> str:
+    """Прогноз всех городов маршрута (параллельно) → текст по дням. strict — не ответил ни один: исключение."""
     windows = [w for w in tripmod.fetch_window(trip, today) if w]
 
     async def one(i: int):
@@ -63,6 +63,8 @@ async def trip_text(trip: dict, today: date) -> str:
             return i, None
 
     forecasts = dict(await asyncio.gather(*(one(i) for i, _s, _e in windows)))
+    if strict and forecasts and not any(forecasts.values()):
+        raise RuntimeError("нет прогноза")
     return tripmod.format_trip(trip, forecasts, today)
 
 
@@ -213,7 +215,7 @@ async def remind_due(bot: Bot, now: datetime) -> int:
         token = current_user.set(uid)  # язык и модель прогноза — по настройкам получателя
         try:
             text = _("🔔 <b>Завтра поездка!</b> Прогноз на каждый день:") + "\n\n" + \
-                await trip_text(trip, now.date())
+                await trip_text(trip, now.date(), strict=_failures.get((uid, trip["id"]), 0) < REMIND_TRIES - 1)
             await push.send(bot, uid, text, "trip", key=f"trip:{trip['id']}", reply_markup=trip_markup(trip))
             core.trips.mark_reminded(uid, trip["id"])  # только после отправки: сбой — повторим через пару минут
             _failures.pop((uid, trip["id"]), None)

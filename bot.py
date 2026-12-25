@@ -42,12 +42,19 @@ def build_dispatcher() -> Dispatcher:
     return dp
 
 
+def log_crash(task: asyncio.Task) -> None:
+    """Фоновая задача упала (например, порт API занят) — в лог, иначе об этом никто не узнает."""
+    if not task.cancelled() and task.exception() is not None:
+        logging.error("фоновая задача остановилась: %s", task.get_name(), exc_info=task.exception())
+
+
 async def main():
     logging.basicConfig(level=logging.INFO)
     token = os.getenv("BOT_TOKEN")
     if not token:
         raise SystemExit("Не найден BOT_TOKEN: создайте файл .env рядом с bot.py со строкой BOT_TOKEN=ваш_токен")
     bot = Bot(token, default=DefaultBotProperties(parse_mode="HTML"))
+    bot.session.middleware(core.skip_old_query)
     dp = build_dispatcher()
     try:
         await bot.set_my_commands(core.bot_commands())  # по-русски; другой язык из /settings ставит свои
@@ -70,6 +77,9 @@ async def main():
         port = api.port_from_env()  # API для Android-приложения — только если задан API_PORT
         if port:
             tasks.append(asyncio.create_task(api.serve(core.app_tokens, port, bot=bot)))
+        for task in tasks:
+            task.set_name(task.get_coro().__name__)
+            task.add_done_callback(log_crash)
         try:
             await dp.start_polling(bot)
         finally:

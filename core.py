@@ -4,15 +4,18 @@ import asyncio
 import itertools
 import logging
 import os
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict, replace
 from datetime import date
-from html import escape
+from html import escape, unescape
 from pathlib import Path
 
 from aiogram import BaseMiddleware, Bot, F
 from aiogram.dispatcher.flags import get_flag
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.fsm.state import State, StatesGroup
+from aiogram.methods import AnswerCallbackQuery
 from aiogram.types import (BotCommand, BufferedInputFile, InlineKeyboardButton, InlineKeyboardMarkup, InputMediaPhoto,
                            KeyboardButton, Message, ReplyKeyboardMarkup)
 
@@ -262,6 +265,18 @@ INPUT_TEXT = F.text & ~F.text.startswith("/") & ~F.text.in_(MENU_BUTTONS)
 KEEP_INPUT = {"keep_input": True}  # флаг обработчиков ввода: состояние они ведут сами
 
 
+async def skip_old_query(make_request, bot, method):
+    """Кнопку нажали, пока бот перезапускался: Telegram уже не принимает ответ на нажатие («query is too old»),
+    и обработчик падал на cb.answer(), ничего не сделав. Само действие ещё нужно — ошибку пропускаем."""
+    try:
+        return await make_request(bot, method)
+    except TelegramBadRequest as e:
+        if isinstance(method, AnswerCallbackQuery) and "query is too old" in str(e):
+            logging.info("нажатие кнопки устарело — выполняю без всплывающего ответа")
+            return True
+        raise
+
+
 class CurrentUserMiddleware(BaseMiddleware):
     """Запоминает, чьё сообщение или кнопка обрабатывается (prefs.current_user): по нему клиент
     Open-Meteo берёт модель прогноза, кнопки — источник качества воздуха, а все тексты — язык."""
@@ -403,8 +418,13 @@ album_ids: dict[tuple[int, int], list[int]] = {}
 ALBUM_MEMORY = 300
 
 
+def fits_caption(text: str) -> bool:
+    """Влезет ли текст в подпись к фото (1024). Telegram считает эмодзи за два знака, а теги — нет."""
+    return len(text) <= 1024 and len(unescape(re.sub(r"<[^>]+>", "", text)).encode("utf-16-le")) // 2 <= 1024
+
+
 def _album_media(text: str, pngs: list[bytes]) -> list[InputMediaPhoto]:
-    fits = len(text) <= 1024
+    fits = fits_caption(text)
     return [InputMediaPhoto(media=BufferedInputFile(png, filename=f"weather{i}.png"),
                             caption=text if i == 0 and fits else None)
             for i, png in enumerate(pngs)]
@@ -416,7 +436,7 @@ async def send_album(m: Message, text: str, pngs: list[bytes] | None, markup, sh
         await m.answer(text, reply_markup=markup)
         return
     photos = await m.answer_media_group(_album_media(text, pngs))
-    buttons = await m.answer(short if len(text) <= 1024 else text, reply_markup=markup)
+    buttons = await m.answer(short if fits_caption(text) else text, reply_markup=markup)
     try:
         album_ids[(buttons.chat.id, buttons.message_id)] = [p.message_id for p in photos]
         while len(album_ids) > ALBUM_MEMORY:
@@ -552,7 +572,7 @@ async def refresh_weather(msg: Message, place: Place, days: int, user_id: int) -
         return False
     for mid, media in zip(ids, _album_media(text, pngs)):
         await msg.bot.edit_message_media(media=media, chat_id=msg.chat.id, message_id=mid)
-    await msg.edit_text((short if len(text) <= 1024 else text) + stamp, reply_markup=markup)
+    await msg.edit_text((short if fits_caption(text) else text) + stamp, reply_markup=markup)
     return True
 
 

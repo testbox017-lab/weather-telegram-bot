@@ -5,6 +5,11 @@
 """
 
 T = {
+    "☔️ Дождь возможен уже в этот час{chance}": ("☔️ Дощ можливий уже цієї години{chance}",
+                                                 "☔️ Rain is possible within this hour{chance}"),
+    "☔️ Снег возможен уже в этот час{chance}": ("☔️ Сніг можливий уже цієї години{chance}",
+                                                "☔️ Snow is possible within this hour{chance}"),
+    "в ближайшие {n} ч": ("найближчі {n} год", "in the next {n} h"),
     # ---------- Дни недели (i18n.WEEKDAYS) ----------
     "Пн": ("Пн", "Mon"),
     "Вт": ("Вт", "Tue"),

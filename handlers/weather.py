@@ -4,7 +4,7 @@
 import asyncio
 import logging
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 from html import escape
 
 from aiogram import F, Router
@@ -23,7 +23,7 @@ import dates
 from core import (BTN_HELP, BTN_NOW, BTN_WEEK, back_markup, choices, drop_prompt, for_city, help_text, keyboard, menu,
                   place_name, refresh_weather, reply_for_last, reply_for_place, with_place)
 from i18n import _
-from places import build_cb, parse_cb
+from places import GEO_NAME, build_cb, parse_cb
 from weather import Place, format_hourly
 from table import format_table
 from weekend import format_weekend
@@ -198,7 +198,7 @@ async def weather_cmd(m: Message, command: CommandObject):
 async def by_location(m: Message):
     """Геолокация — погода в этой точке (для «Моих мест» её перехватывает роутер places)."""
     loc = m.location
-    place = core.own_name(m.from_user.id, Place(_("Ваше местоположение"), loc.latitude, loc.longitude))
+    place = core.own_name(m.from_user.id, Place(_(GEO_NAME), loc.latitude, loc.longitude))
     await reply_for_place(m, place, 1, m.from_user.id)
 
 
@@ -316,6 +316,15 @@ async def answer_question(m: Message, q: ask.Question) -> None:
         if not place:
             await m.answer(_(core.NO_PLACE), reply_markup=keyboard())
             return
+    if q.weekend:  # «будет ли дождь на выходных?» — обе даты с вероятностью осадков
+        await send_weekend(m, place)
+        return
+    if q.week:  # «будет ли дождь в ближайшие 3 дня?» — прогноз по дням
+        await reply_for_place(m, place, 7, uid)
+        return
+    if q.day is not None and q.day < 0:  # «был ли дождь вчера?» — погода за тот день
+        await dates_handlers.send_day(m, place, dates.today() + timedelta(days=q.day), uid)
+        return
     if q.topic == ask.GENERAL and not ask.timed(q):  # «какая погода в Москве?» — обычная сводка
         await reply_for_place(m, place, 1, uid)
         return
@@ -344,7 +353,10 @@ async def answer_request(m: Message, r: ask.Request) -> None:
     uid = m.from_user.id
 
     async def show(target: Message, place: Place):
-        if r.day is not None and not r.week:
+        if r.weekend:
+            core.last_places.set(uid, place)
+            await send_weekend(target, place)
+        elif r.day is not None and not r.week:
             await dates_handlers.send_day(target, place, r.day, uid)
         else:
             await reply_for_place(target, place, 7 if r.week else 1, uid)

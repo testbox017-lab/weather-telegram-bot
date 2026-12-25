@@ -28,6 +28,8 @@ router = Router(name="extras")
 LOG_FROM_UTC = 17  # прогноз на завтра записываем вечером: с 19–20 по Киеву
 REVIEW_WEEKDAY, REVIEW_FROM_UTC = 6, 18  # итоги недели — в воскресенье с 20:00 по Киеву (зимой)
 REVIEW_PLACES = 3
+REVIEW_RETRIES = 2  # не ушло (сбой связи) — повторить при следующих проверках, раз в полчаса
+_review_left: dict[int, tuple[str, int, list[Place]]] = {}  # пользователь → (день, повторов, места)
 
 
 def _markup(kind: str, place: Place, refresh: str) -> InlineKeyboardMarkup:
@@ -200,9 +202,14 @@ async def send_reviews(bot: Bot, now: datetime) -> int:
     for uid_s in list(core.saved._data):
         uid = int(uid_s)
         places = core.saved.list(uid)[:REVIEW_PLACES]
-        if not places or core.prefs.get(uid)["review"] != "on" or core.forecast_log.sent(uid) == today:
+        day, tries, left = _review_left.pop(uid, ("", 0, []))  # что не ушло в прошлую проверку
+        again = day == today
+        if not places or core.prefs.get(uid)["review"] != "on" or (core.forecast_log.sent(uid) == today and not again):
             continue
-        core.forecast_log.mark_sent(uid, today)  # и при ошибке: второй раз за вечер не пытаемся
+        if again:
+            places = left
+        failed = []
+        core.forecast_log.mark_sent(uid, today)
         token = core.current_user.set(uid)  # язык и модель — по настройкам получателя
         try:
             for place in places:
@@ -215,9 +222,12 @@ async def send_reviews(bot: Bot, now: datetime) -> int:
                     break
                 except Exception:
                     logging.exception("weekly review error")
+                    failed.append(place)
                 await asyncio.sleep(0.3)
         finally:
             core.current_user.reset(token)
+        if failed and tries < REVIEW_RETRIES:
+            _review_left[uid] = (today, tries + 1, failed)
     return n
 
 

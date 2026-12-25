@@ -143,7 +143,8 @@ class WeatherClient:
                     if ttl > 0:
                         self.cache.put(key, data, ttl)
                     return data
-            except (aiohttp.ClientResponseError, aiohttp.ClientConnectionError, asyncio.TimeoutError) as e:
+            except (aiohttp.ClientResponseError, aiohttp.ClientConnectionError, aiohttp.ClientPayloadError,
+                    asyncio.TimeoutError) as e:
                 temporary = not isinstance(e, aiohttp.ClientResponseError) or e.status >= 500 or e.status == 429
                 if not temporary or attempt == len(self.retry_delays):
                     self.cache.stats["errors"] += 1
@@ -257,7 +258,7 @@ class WeatherClient:
         model = self.model_hook()
         if model == "mean":
             return await self._fetch_mean(place, params)
-        data = split_yesterday(await self._get(FORECAST_URL, params))
+        data = split_yesterday(await self._forecast(params))
         if model == "owm":  # OpenWeatherMap поверх Open-Meteo; не вышло — остаётся Open-Meteo
             import owm
 
@@ -267,6 +268,21 @@ class WeatherClient:
             except Exception as e:
                 owm.log_failure(e)
                 data["source"] = "owm_failed"
+        return data
+
+    async def _forecast(self, params: dict) -> dict:
+        """Прогноз выбранной модели. Дальше её срока (ICON — 7 дней) она отдаёт пустые значения:
+        такие часы и дни берём из «Авто», иначе на эти даты было бы «нет данных»."""
+        data = await self._get(FORECAST_URL, params)
+        gaps = (None in ((data.get("daily") or {}).get("temperature_2m_max") or [])
+                or None in ((data.get("hourly") or {}).get("temperature_2m") or []))
+        if "models" in params and gaps:
+            try:
+                fill_gaps(data, await self._get(FORECAST_URL, {k: v for k, v in params.items() if k != "models"}))
+            except Exception as e:
+                import logging
+
+                logging.warning("«Авто» для дней без прогноза модели не ответил (%s)", type(e).__name__)
         return data
 
     async def _fetch_mean(self, place: Place, params: dict) -> dict:
@@ -393,7 +409,7 @@ class WeatherClient:
 
     async def fetch_days(self, place: Place, days: int = 16) -> dict:
         """Только суточный прогноз на days дней с сегодняшнего (по времени места) — для поездок (trips.py)."""
-        return await self._get(FORECAST_URL, {
+        return await self._forecast({
             "latitude": place.lat, "longitude": place.lon, "timezone": "auto", "forecast_days": days,
             "wind_speed_unit": "ms", **self._model_param(),
             "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,"
@@ -406,7 +422,7 @@ class WeatherClient:
         if archive:  # в архиве нет вероятности осадков
             hourly = [v for v in hourly if not v.startswith("precipitation_probability")]
             daily = [v for v in daily if not v.startswith("precipitation_probability")]
-        return await self._get(ARCHIVE_URL if archive else FORECAST_URL, {
+        params = {
             "latitude": place.lat,
             "longitude": place.lon,
             "hourly": ",".join(hourly),
@@ -416,7 +432,24 @@ class WeatherClient:
             "start_date": day.isoformat(),
             "end_date": day.isoformat(),
             **({} if archive else self._model_param()),
-        })
+        }
+        return await (self._get(ARCHIVE_URL, params) if archive else self._forecast(params))
+
+
+def fill_gaps(data: dict, auto: dict) -> dict:
+    """Пустые значения hourly/daily в data — из auto (тот же час или день). Меняет и возвращает data."""
+    for name in ("hourly", "daily"):
+        block, other = data.get(name) or {}, auto.get(name) or {}
+        index = {t: i for i, t in enumerate(other.get("time") or [])}
+        for key, col in block.items():
+            src = other.get(key)
+            if key == "time" or not isinstance(col, list) or not isinstance(src, list):
+                continue
+            for i, t in enumerate(block.get("time") or []):
+                j = index.get(t)
+                if i < len(col) and col[i] is None and j is not None and j < len(src):
+                    col[i] = src[j]
+    return data
 
 
 ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
@@ -514,16 +547,17 @@ def uv_text(uv: float | None) -> str | None:
     return _("🕶 УФ-индекс до {uv} — {level}", uv=uv, level=level)
 
 
-def visibility_text(m: float | None) -> str | None:
+def visibility_text(m: float | None, code: int | None = None) -> str | None:
     if m is None:
         return None
     if m >= 10_000:
         return None  # хорошую видимость не показываем, чтобы не засорять сводку
     shown = _("{km:.1f} км", km=m / 1000) if m >= 1000 else _("{m} м", m=round(m))
-    return _("👁 Видимость {shown}", shown=shown) + (_(" — туман") if m < 1000 else "")
+    return _("👁 Видимость {shown}", shown=shown) + (_(" — туман") if m < 1000 and code not in WET_CODES else "")
 
 
 SNOW_CODES = {71, 73, 75, 77, 85, 86}
+WET_CODES = set(range(51, 68)) | {80, 81, 82, 95, 96, 99} | SNOW_CODES  # любые осадки
 
 
 def _is_wet(prec, prob) -> bool:
@@ -550,6 +584,13 @@ def rain_outlook(data: dict, hours: int = 12) -> str | None:
     def hh(i: int) -> str:
         return times[i][11:16]
 
+    dry_now = cur.get("precipitation") is not None and cur["precipitation"] < 0.1 \
+        and cur.get("weather_code") not in WET_CODES
+    if wet and wet[0] and dry_now:  # осадки только вероятны: «дождь идёт» было бы неправдой
+        p = prob[start]
+        chance = _(" (вероятность {p}%)", p=p) if p is not None else ""
+        return (_("☔️ Снег возможен уже в этот час{chance}", chance=chance) if codes[start] in SNOW_CODES
+                else _("☔️ Дождь возможен уже в этот час{chance}", chance=chance))
     if (cur.get("precipitation") or 0) >= 0.1 or (wet and wet[0]):
         first = idx[0]
         stop = next((idx[j] for j, w in enumerate(wet) if not w), None)
@@ -722,7 +763,7 @@ def format_forecast(name: str, data: dict, days: int = 1) -> str:
         lines.append(magnet)
     if cur.get("cloud_cover") is not None:
         lines.append(_("☁️ Облачность: {c}%", c=cur['cloud_cover']))
-    vis = visibility_text(cur.get("visibility"))
+    vis = visibility_text(cur.get("visibility"), cur.get("weather_code"))
     if vis:
         lines.append(vis)
     d = data.get("daily")
