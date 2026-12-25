@@ -7,7 +7,7 @@
 телефона: скопировать или открыть); приложение сканирует его один раз
 и сразу меняет токен на постоянный (POST /api/v1/link) — тогда сообщение с QR удаляется сразу.
 Сообщение с QR удаляется через QR_TTL секунд (очередь в базе — переживает перезапуск, apptokens.QrQueue),
-в базе остаётся только хеш токена (apptokens.py).
+в базе остаётся только хеш токена (apptokens.py). Токен, которым не воспользовались за 10 минут, удаляется сам.
 """
 import asyncio
 import io
@@ -104,6 +104,8 @@ async def qr_cleaner(bot: Bot, every: float = CLEAN_EVERY) -> None:
     """Фоновая задача: при запуске дочищает QR, оставшиеся с прошлого запуска, потом проверяет раз в every с."""
     while True:
         try:
+            for rec in core.app_tokens.drop_expired():
+                logging.info("/app add: QR для «%s» не отсканировали за 10 минут, токен удалён", rec["name"])
             await clean_due(bot)
         except Exception:
             logging.exception("qr cleaner error")

@@ -111,7 +111,8 @@ Telegram-бот @MyWeatherOpenMeteobot на Python 3 + aiogram 3. Погода �
   лимиты по IP из `X-Forwarded-For` (`api.Limiter`, 120/мин, 20 неверных токенов/10 мин → 429, верный токен проходит и
   с такого IP), токен обычного приложения (`via: net` — путь первого запроса) через Funnel — 401, `API_FUNNEL_ACTIONS=0` —
   из интернета только просмотр, повтор `/link` 60 с с того же IP отдаёт тот же токен, токен из QR — только
-  `/link` и 10 мин (`apptokens.QR_LINK_TTL`); через tailnet старые приложения работают как раньше.
+  `/link` и 10 мин (`apptokens.QR_LINK_TTL`); через tailnet старые приложения работают как раньше, но токен из QR,
+  которым за 10 мин никто не воспользовался (`last` пуст), не действует нигде и удаляется (`AppTokens.drop_expired`).
   Правки только в `android/` бота не передеплоивают. Обновление в приложении: HEAD `github.com/…/releases/latest`
   (не api.github.com — лимит 60/ч). Локально: `cd android && ./gradlew assembleDebug lintDebug testDebugUnitTest`
   (нужен Android SDK; облачному контейнеру — доступ к dl.google.com, Maven Central иногда отвечает 429 — повторить).
@@ -173,7 +174,7 @@ Enter отправляет только «/cmd» (автодополнение �
   Плюс копия вне сервера: бот по воскресеньям с 09:00 UTC шлёт владельцу zip с `bot.db` + `json/` текстом
   (`databackup.py`, `db.snapshot`, метка `backup_sent.json`), `/backup` — сейчас. Восстановление: остановить бота,
   положить `bot.db` в `data/`, запустить.
-- Сторож `weather-bot-watchdog` (cron */5, вне контейнера): контейнер/рестарты, ERROR в логах, бэкап >26 ч,
+- Сторож `weather-bot-watchdog` (cron */5, вне контейнера): контейнер/рестарты, зависший бот (Docker `unhealthy`), ERROR в логах, бэкап >26 ч,
   диск >80 %, сбои Open-Meteo, перезагрузка. Пишет в `ADMIN_CHAT_ID` или единственному пользователю.
 - На старом сервере есть **чужой для репо** `monitor_bot` (`/opt/monitor_bot`, systemd `monitor-bot.service`)
   — он слал «🌐 Сетевые ошибки» / «⚠ Ошибки в логах». Решено оставить как есть.

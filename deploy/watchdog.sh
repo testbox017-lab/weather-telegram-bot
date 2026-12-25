@@ -2,7 +2,7 @@
 # Сторож сервера: раз в 5 минут (cron) проверяет бота и сервер и пишет владельцу в Telegram, если что-то
 # сломалось, и ещё раз — когда починилось. Работает вне контейнера, поэтому сообщит, даже если бот упал.
 #
-# Проверки: контейнер не запущен или перезапускался; ошибки в логах бота; бэкап старше 26 ч;
+# Проверки: контейнер не запущен или перезапускался; бот завис (Docker HEALTHCHECK — unhealthy); ошибки в логах бота; бэкап старше 26 ч;
 # диск заполнен больше чем на 80 %; Open-Meteo не отвечает 3 проверки подряд; сервер перезагружался.
 #
 # Устанавливается в /usr/local/bin/weather-bot-watchdog (deploy/install-watchdog.sh).
@@ -66,6 +66,14 @@ print(ids.pop() if len(ids) == 1 else "")
 PY
 )
 fi
+
+clip() {  # строки до 200 байт; обрезанную посередине букву убираем — Telegram не принимает неверный UTF-8
+  cut -b1-200 | iconv -c -f UTF-8 -t UTF-8 2>/dev/null
+}
+
+keep() {  # сейчас не узнать, починилось ли: прежнюю тревогу не снимаем и новой не шлём
+  [ -f "$STATE/problems/$1" ] && FOUND="$FOUND $1"
+}
 
 log() { echo "$(date -Is) $*"; }
 
@@ -131,7 +139,10 @@ if [ -e "$DEPLOY_LOCK" ] && command -v flock >/dev/null; then
   flock -n 9 || deploying=1
   exec 9>&-
 fi
-if [ "$deploying" = 0 ]; then
+if [ "$deploying" = 1 ]; then
+  keep container
+  keep health
+else
   info=$("$DOCKER" inspect -f '{{.State.Status}} {{.RestartCount}} {{.State.StartedAt}}' "$CONTAINER" 2>/dev/null)
   status=${info%% *}
   rest=${info#* }
@@ -139,8 +150,10 @@ if [ "$deploying" = 0 ]; then
   started=${rest#* }
   if [ -z "$info" ]; then
     problem container "контейнер $CONTAINER не найден"
+    keep health
   elif [ "$status" != running ]; then
     problem container "контейнер не работает (состояние: $status)"
+    keep health
   else
     prev=$(cat "$STATE/container" 2>/dev/null || true)
     # RestartCount растёт, когда Docker поднимает упавший контейнер; деплой создаёт новый контейнер (счётчик 0)
@@ -149,6 +162,15 @@ if [ "$deploying" = 0 ]; then
         && log "перезапуск $restarts"
     fi
     echo "$started $restarts" > "$STATE/container"
+    # Контейнер работает, но бот внутри завис: HEALTHCHECK (healthcheck.py) 3 раза подряд не прошёл
+    health=$("$DOCKER" inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$CONTAINER" 2>/dev/null)
+    if [ "$health" = unhealthy ]; then
+      why=$("$DOCKER" inspect -f '{{range .State.Health.Log}}{{println .Output}}{{end}}' "$CONTAINER" 2>/dev/null \
+        | grep -v '^[[:space:]]*$' | tail -n 1 | clip)
+      problem health "бот завис или без связи — ${why:-проверка Docker не проходит}. Перезапуск: cd $APP && sudo docker compose restart"
+    elif [ "$health" = starting ]; then
+      keep health  # только что перезапущен, проверка ещё не прошла
+    fi
   fi
 
   # --- ошибки в логах с прошлой проверки ---
@@ -157,7 +179,7 @@ if [ "$deploying" = 0 ]; then
     if [ -n "$errs" ]; then
       n=$(printf '%s\n' "$errs" | wc -l)
       total=$(( $(cat "$STATE/errors_pending" 2>/dev/null || echo 0) + n ))
-      printf '%s\n' "$errs" | tail -n 3 | cut -c1-200 > "$STATE/errors_sample"
+      printf '%s\n' "$errs" | tail -n 3 | clip > "$STATE/errors_sample"
       echo "$total" > "$STATE/errors_pending"
     fi
     total=$(cat "$STATE/errors_pending" 2>/dev/null || echo 0)

@@ -22,7 +22,7 @@ PUSH_TOKEN_LIMIT = 4096
 FEED_LIMIT = 300  # сообщений в ленте приложения на чат
 QR_KEY = re.compile(r"-?\d+:\d+")
 LINK_REPEAT_TTL = 60  # повтор обмена с того же адреса (ответ потерялся в сети) отдаёт тот же постоянный токен
-QR_LINK_TTL = 600  # токен из QR через Funnel годится только для обмена (POST /link) и только 10 минут
+QR_LINK_TTL = 600  # токен из QR, которым не воспользовались за 10 минут, больше не действует (и через Tailscale тоже)
 
 
 def digest(token: str) -> str:
@@ -83,6 +83,21 @@ class AppTokens:
             return (now or datetime.now(timezone.utc)) < datetime.fromisoformat(until)
         except ValueError:
             return False
+
+    @staticmethod
+    def qr_expired(rec: dict, now: datetime | None = None) -> bool:
+        """Токен из QR, который никто не использовал за QR_LINK_TTL. Старое приложение (до POST /link) так и живёт
+        с токеном из QR: у него есть время последнего запроса, такое устройство не трогаем."""
+        return "qr_until" in rec and not rec.get("last") and not AppTokens.qr_valid(rec, now)
+
+    def drop_expired(self, now: datetime | None = None) -> "list[dict]":  # в кавычках: имя list занято методом выше
+        """Убрать неиспользованные токены из QR: иначе они висят в /app list и занимают место в DEVICE_LIMIT."""
+        gone = {k: v for k, v in self._data.items() if self.qr_expired(v, now)}
+        for k in gone:
+            del self._data[k]
+        if gone:
+            self._save()
+        return [*gone.values()]
 
     def set_qr_message(self, token: str, chat_id: int, message_id: int) -> None:
         """Где лежит сообщение с QR этого токена — после обмена его сразу удаляем."""

@@ -12,7 +12,8 @@ Tailscale Funnel (по желанию): `tailscale funnel` отдаёт /api/v1 
 «Погода · Funnel», которому не нужен Tailscale на телефоне. tailscaled ставит на такие запросы заголовок
 `Tailscale-Funnel-Request` (подделку снаружи стирает) и пишет настоящий адрес в X-Forwarded-For. Публичные
 запросы: без API_FUNNEL_URL в .env — 403 (выключатель), лимит частоты на IP и лимит неверных токенов (429),
-токен из QR — только для обмена на постоянный (POST /api/v1/link) и только 10 минут. Токен обычного приложения
+токен из QR — только для обмена на постоянный (POST /api/v1/link) и только 10 минут (неиспользованный
+через 10 минут не действует и через Tailscale). Токен обычного приложения
 (первый запрос пришёл прямо по Tailscale) через Funnel не принимается. API_FUNNEL_ACTIONS=0 — из интернета только просмотр.
 
 Изменения (POST, тело JSON) идут через те же хранилища и функции, что кнопки бота, и только для устройств
@@ -168,6 +169,8 @@ async def auth_middleware(request: web.Request, handler):
     tokens = request.app[TOKEN_KEY]
     token = _bearer(request)
     rec = tokens.check(token)
+    if rec is not None and AppTokens.qr_expired(rec):
+        rec = None  # QR никто не отсканировал за 10 минут — токен не действует и через Tailscale
     if rec is not None and public and "qr_until" in rec and not (
             request.path == LINK_PATH and AppTokens.qr_valid(rec)):
         rec = None  # токен из QR через интернет — только для обмена и недолго
