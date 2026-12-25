@@ -5,8 +5,9 @@ import logging
 from datetime import datetime, timezone
 from html import escape
 
+import aiohttp
 from aiogram import Bot, F, Router
-from aiogram.exceptions import TelegramForbiddenError, TelegramNetworkError
+from aiogram.exceptions import TelegramForbiddenError, TelegramNetworkError, TelegramRetryAfter, TelegramServerError
 from aiogram.filters import Command, CommandObject
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
@@ -25,6 +26,10 @@ from subs import (MAX_TIMES, SUB_LIMIT, Subscriptions, condition_met, describe a
 from weather import Place, format_short
 
 router = Router(name="subs")
+
+# Временные сбои — рассылку повторяем через 5 минут: обрыв связи, «Bad Gateway» и «Flood» у Telegram,
+# не ответил Open-Meteo. Иначе утренняя рассылка из-за минутного сбоя пропадала бы до завтра.
+RETRY_EXC = (TelegramNetworkError, TelegramServerError, TelegramRetryAfter, aiohttp.ClientError, asyncio.TimeoutError)
 
 def sched_cb(kind: str, value: str, place: Place) -> str:
     """kind: 'h' — каждые N часов, 't' — время ЧЧММ, 'i' — ввести своё время."""
@@ -316,7 +321,7 @@ async def scheduler(bot: Bot, every: float = 30):
         health.mark_tick()
         try:
             n = await run_due(subs, datetime.now(timezone.utc), send, (TelegramForbiddenError,),
-                              retry_exc=(TelegramNetworkError,))
+                              retry_exc=RETRY_EXC)
             if n:
                 logging.info("scheduler: sent %d", n)
         except Exception:

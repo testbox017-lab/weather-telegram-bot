@@ -250,7 +250,7 @@ def test_network_error_retried_then_scheduled(tmp_path, caplog):
             assert s.list(1)[0]["next"] == (t + subs_mod.RETRY_EVERY).isoformat()
             t += subs_mod.RETRY_EVERY
     assert calls == [1, 1, 1]
-    assert s.list(1)[0]["next"] == (t + timedelta(hours=3)).isoformat()  # дальше — по расписанию
+    assert s.list(1)[0]["next"] == (NOW + timedelta(hours=6)).isoformat()  # дальше — по расписанию, без сдвига
     assert "Traceback" not in caplog.text and not subs_mod._retries
 
 
@@ -269,5 +269,5 @@ def test_network_error_retry_succeeds(tmp_path):
     assert asyncio.run(run_due(s, t, send, retry_exc=(NetDown,), pause=0)) == 0
     t += subs_mod.RETRY_EVERY
     assert asyncio.run(run_due(s, t, send, retry_exc=(NetDown,), pause=0)) == 1
-    assert s.list(1)[0]["next"] == (t + timedelta(hours=3)).isoformat()
+    assert s.list(1)[0]["next"] == (NOW + timedelta(hours=6)).isoformat()  # повтор не сдвигает расписание
     assert not subs_mod._retries

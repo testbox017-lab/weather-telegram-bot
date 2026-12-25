@@ -195,7 +195,7 @@ async def test_trip_reminder_gives_up_after_few_tries(tmp_path, monkeypatch):
     monkeypatch.setattr(trips_router, "_failures", {})
     store.add(1, [(Place("Львов", 49.84, 24.03), date(2026, 12, 20), date(2026, 12, 21))], datetime(2026, 12, 4))
 
-    async def text(trip, today):
+    async def text(trip, today, strict=False):
         return "прогноз"
 
     class Bot:

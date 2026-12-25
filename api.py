@@ -38,7 +38,7 @@ import trips as trips_mod
 from alerts import KINDS
 from apptokens import FEED_LIMIT, AppTokens
 from i18n import _
-from places import NAME_LIMIT, coords_name
+from places import NAME_LIMIT, coords_name, name_to_save
 from prefs import current_user
 from table import format_table
 import weather as weather_mod
@@ -550,7 +550,7 @@ async def search(request: web.Request) -> web.Response:
 
 @write
 async def place_add(uid: int, body: dict):
-    place = _body_place(body)
+    place = name_to_save(_body_place(body))
     result = core.saved.add(uid, place)
     if result == "full":
         raise Fail(409, "limit")

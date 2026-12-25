@@ -4,7 +4,7 @@ import logging
 from pathlib import Path
 
 import db
-from i18n import N_, _
+from i18n import N_, _, variants
 from weather import Place
 
 DEFAULT_NAME = N_("Выбранное место")  # переводится при показе: _(DEFAULT_NAME)
@@ -122,6 +122,17 @@ def parse_coords(text: str | None) -> tuple[float, float, str] | None:
 
 def coords_name(lat: float, lon: float) -> str:
     return _("Точка {lat:.2f}, {lon:.2f}", lat=lat, lon=lon)
+
+
+GEO_NAME = N_("Ваше местоположение")  # так подписан прогноз по геолокации
+
+
+def name_to_save(place: Place) -> Place:
+    """«Ваше местоположение» и «Выбранное место» — не названия: сохранённые под ними разные точки затирали бы
+    друг друга («Мои места» считают одинаковое название тем же местом). Вместо них — координаты."""
+    if place.name in variants(GEO_NAME) | variants(DEFAULT_NAME):
+        return Place(coords_name(place.lat, place.lon), place.lat, place.lon)
+    return place
 
 
 

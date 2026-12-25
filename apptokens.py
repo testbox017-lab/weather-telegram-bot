@@ -157,7 +157,7 @@ class AppTokens:
         """Устройство по номеру из /app list (с 1) или по имени."""
         rows = self.list(user_id)
         key = key.strip()
-        if key.isdigit() and 1 <= int(key) <= len(rows):
+        if key.isdecimal() and 1 <= int(key) <= len(rows):
             return rows[int(key) - 1]
         return next((v for v in rows if v["name"].lower() == key.lower()), None)
 

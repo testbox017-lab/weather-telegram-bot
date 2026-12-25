@@ -12,7 +12,7 @@ from pathlib import Path
 
 from advice import is_wet, upcoming
 from i18n import N_, _
-from weather import Place
+from weather import WET_CODES, Place
 
 CHECK_EVERY = timedelta(minutes=30)
 ALERT_LIMIT = 5          # мест с предупреждениями на пользователя
@@ -141,8 +141,8 @@ def _winter(hours: list[dict]) -> list[tuple[str, str, str]]:
                       _("🌨 Сильный снег: около {n} см за 12 ч, начало около {at}",
                         n=round(total), at=snowy[0]['time'][11:16])))
 
-    fog = next((h for h in hours[:12] if h["code"] in FOG_CODES
-                or (h.get("vis") is not None and h["vis"] < FOG_VIS_M)), None)
+    fog = next((h for h in hours[:12] if h["code"] in FOG_CODES  # в метель и ливень тоже плохо видно, но это не туман
+                or (h.get("vis") is not None and h["vis"] < FOG_VIS_M and h["code"] not in WET_CODES)), None)
     if fog:
         text = _("🌫 Туман около {at}", at=fog['time'][11:16])
         if fog.get("vis") is not None and fog["vis"] < 1000:

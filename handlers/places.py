@@ -13,7 +13,7 @@ from charts import compare_chart
 from core import (ASK_PLACE, BTN_PLACES, INPUT_TEXT, KEEP_INPUT, Input, drop_prompt, fmt_place, menu,
                   open_places_markup, place_name, saved, send_prompt, short_name, with_place)
 from i18n import _
-from places import DEFAULT_NAME, FAV_LIMIT, NAME_LIMIT, build_cb, coords_name, parse_coords
+from places import FAV_LIMIT, NAME_LIMIT, build_cb, coords_name, name_to_save, parse_coords
 from weather import Place
 from weekend import compare_text
 
@@ -287,8 +287,7 @@ async def on_save_button(cb: CallbackQuery):
     except ValueError:
         await cb.answer(_("Кнопка устарела"), show_alert=True)
         return
-    name = place_name(cb.from_user.id, lat, lon)
-    place = Place(coords_name(lat, lon) if name == _(DEFAULT_NAME) else name, lat, lon)
+    place = name_to_save(Place(place_name(cb.from_user.id, lat, lon), lat, lon))
     result = saved.add(cb.from_user.id, place)
     await cb.answer({"added": _("⭐ Добавлено: {name}", name=place.name), "updated": _("⭐ Обновлено"),
                      "exists": _("Уже есть в ваших местах"),
@@ -322,7 +321,7 @@ async def send_compare(m: Message, user_id: int):
         except Exception:
             logging.exception("compare chart error")
     markup = open_places_markup()
-    if png and len(text) <= 1024:
+    if png and core.fits_caption(text):
         await m.answer_photo(BufferedInputFile(png, filename="compare.png"), caption=text, reply_markup=markup)
         return
     await m.answer(text, reply_markup=markup)

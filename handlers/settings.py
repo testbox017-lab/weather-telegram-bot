@@ -165,6 +165,7 @@ async def relocalize_places(user_id: int, pause: float = 0.3) -> int:
     records = [(core.saved, r) for r in core.saved._data.get(uid, [])]
     records += [(core.subs, r) for r in core.subs._data.get(uid, []) if "lat" in r and "lon" in r]
     records += [(core.alerts, r) for r in core.alerts._data.get(uid, []) if "lat" in r and "lon" in r]
+    records += [(core.trips, leg) for t in core.trips._data.get(uid, []) for leg in t.get("legs") or []]
     if uid in core.last_places._data:
         last = core.last_places._data[uid]
         records.append((core.last_places, last))

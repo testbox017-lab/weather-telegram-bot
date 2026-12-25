@@ -324,9 +324,10 @@ class Subscriptions:
                 sched = {"hours": 0} if morning else s["sched"]
                 base = now
                 if not morning and "hours" in sched:  # от назначенного времени, а не от момента отправки:
-                    planned = datetime.fromisoformat(s["next"])  # иначе каждая отправка сдвигает следующую
+                    planned = datetime.fromisoformat(s.get("planned") or s["next"])  # иначе каждая отправка сдвигает следующую
                     if planned + timedelta(hours=int(sched["hours"])) > now:
                         base = planned
+                s.pop("planned", None)
                 s["next"] = next_run(sched, base, s.get("tz", "UTC")).isoformat()
                 self._save()
 
@@ -334,6 +335,7 @@ class Subscriptions:
         """Повторить рассылку в when (после сбоя сети), не трогая расписание."""
         for s in self._data.get(str(user_id), []):
             if s["id"] == sub_id:
+                s.setdefault("planned", s["next"])  # следующая — от назначенного времени, а не от повтора
                 s["next"] = when.isoformat()
                 self._save()
 
